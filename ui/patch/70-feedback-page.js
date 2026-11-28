@@ -172,7 +172,7 @@
       '#page-feedback{max-width:var(--content-max)}',
       '#page-feedback .fbp-grid{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);',
       '  gap:16px;align-items:stretch}',
-      '#page-feedback .fbp-card{padding:18px 18px 16px;border-radius:20px;transition:border-color calc(.28s * var(--anim-k))}',
+      '#page-feedback .fbp-card{padding:18px 18px 16px;border-radius:var(--r-xl);transition:border-color calc(.28s * var(--anim-k))}',
       '#page-feedback .fbp-card:hover{border-color:var(--stroke-2)}',
       '#page-feedback #fbpRecent{min-height:352px;display:flex;flex-direction:column}',
 

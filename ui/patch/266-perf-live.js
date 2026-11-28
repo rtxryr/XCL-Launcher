@@ -1,7 +1,8 @@
 /* ------------------------------------------------------------------
- * patch/266-perf-live.js — 性能设置「实时性能」趋势卡
+ * patch/266-perf-live.js — 性能页「实时性能」趋势卡
  *
- * 只做一件事：在 #tab-perf 顶部放一张卡，用两条平滑曲线显示整机 CPU / 内存
+ * 1.1.10 起挂在独立的性能页（#page-perf，侧栏「通知」与「插件」之间），
+ * 用两条平滑曲线显示整机 CPU / 内存
  * 的走势（60 秒窗口），口径与系统任务管理器一致：
  *   CPU  = 1 - Δidle / Δtotal（主进程 os.cpus() 差值）
  *   内存 = 1 - 可用 / 总量（process.getSystemMemoryInfo()）
@@ -27,6 +28,7 @@
   var VB_H = 56;
 
   function $(s, r) { return (r || doc).querySelector(s); }
+  function $$(s, r) { return Array.prototype.slice.call((r || doc).querySelectorAll(s)); }
   function bridge(ch, p) {
     if (!window.FMBridge || typeof window.FMBridge.invoke !== 'function' || window.FMBridge.available === false) {
       return Promise.resolve(null);
@@ -133,7 +135,7 @@
   }
 
   function buildCard() {
-    var pane = doc.getElementById('tab-perf');
+    var pane = doc.getElementById('perfLiveWrap');
     if (!pane || doc.getElementById(CARD_ID)) return false;
     injectCss();
 
@@ -171,8 +173,8 @@
 
   function isVisible() {
     if (doc.hidden) return false;
-    var pane = doc.getElementById('tab-perf');
-    if (!pane || pane.offsetParent === null) return false;
+    var pane = doc.getElementById(PAGE_ID);
+    if (!pane || !pane.classList.contains('active') || pane.offsetParent === null) return false;
     var r = pane.getBoundingClientRect();
     return r.height > 40 && r.bottom > 0 && r.top < (window.innerHeight || 800);
   }
@@ -262,28 +264,21 @@
   }
 
   function mount() {
-    bindRail();
-    if (!buildCard()) { toTop(); return; }
+    buildPage();
+    if (!buildCard()) return;
     paintEmpty('m266Cpu');
     paintEmpty('m266Mem');
     ensureTimer();
-    toTop();
   }
 
-  /* 别的补丁也在往这个 pane 顶部插卡（内存优化比这里晚 300ms 挂载），
-     所以每隔一会儿把自己顶回第一位，保证「实时性能」始终是性能页第一张卡。 */
-  function toTop() {
-    var pane = doc.getElementById('tab-perf');
-    var card = doc.getElementById(CARD_ID);
-    if (!pane || !card) return;
-    if (pane.firstElementChild !== card) pane.insertBefore(card, pane.firstElementChild);
-  }
-
-  /* ---------------- 侧栏「性能」入口 ----------------
-     不改 index.html：运行时把按钮插到「通知」之后（资源 / 通知 / 性能 / 插件）。
-     不带 data-page（go() 只认白名单里的页面容器），点击后走「设置 → 性能分栏」，
-     再手动把 active 从「设置」挪到本按钮上。 */
+  /* ---------------- 侧栏「性能」入口 + 独立页面 ----------------
+     1.1.10：性能不再是「设置 → 性能分栏」的跳转，而是自己的独立页面
+     （复刻 70 号反馈页的做法：#page-perf 追加到 #pages，rail 按钮带
+     data-page="perf" 插在「通知」之后）。页面里只有实时曲线这一块，
+     运行限制等性能设置仍留在设置页，不搬。 */
   var RAIL_ID = 'railPerf';
+  var PAGE_ID = 'page-perf';
+  var WRAP_ID = 'perfLiveWrap';
   var RAIL_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
       '<path d="M3.4 20.4h17.2"/>' +
@@ -295,94 +290,63 @@
     return $('.rail-btn[data-page="' + page + '"]');
   }
 
-  /* index.html 启动时会 click() 上次停留的分栏（main.js 的 mc.setTab），
-     那时页面可能还停在主页——只有设置页真的可见才动高亮，否则会误点亮「性能」。 */
-  function settingsVisible() {
-    var p = doc.getElementById('page-settings');
-    return !!(p && p.classList.contains('active'));
-  }
-
-  function markPerfActive() {
-    if (!settingsVisible()) return;
-    var b = doc.getElementById(RAIL_ID);
-    if (b) b.classList.add('active');
-    var s = railBtn('settings');
-    if (s) s.classList.remove('active');
-    var lbl = doc.getElementById('pageLabel');
-    if (lbl) lbl.textContent = 'Performance';
-  }
-
-  function clearPerfActive(restoreSettings) {
-    var b = doc.getElementById(RAIL_ID);
-    if (!b || !b.classList.contains('active')) return;
-    b.classList.remove('active');
-    if (!restoreSettings) return;
-    var s = railBtn('settings');
-    if (s) s.classList.add('active');
-    var lbl = doc.getElementById('pageLabel');
-    if (lbl) lbl.textContent = 'Settings';
-  }
-
-  function openPerfTab(tries) {
-    var seg = doc.getElementById('setSeg');
-    var tab = seg && seg.querySelector('button[data-tab="perf"]');
-    if (tab) { tab.click(); markPerfActive(); return; }
-    /* 225 号补丁可能比这里晚：分栏按钮还没出现就短轮询兜底 */
-    if ((tries | 0) < 40) setTimeout(function () { openPerfTab((tries | 0) + 1); }, 100);
-  }
-
-  function openPerf() {
-    var s = railBtn('settings');
-    if (s) s.click();                    /* 复用 index.html 的 go('settings') */
-    else return;
-    openPerfTab(0);
-    markPerfActive();                    /* go() 会把 active 标在「设置」上，这里挪过来 */
-  }
-
-  function bindRail() {
-    var nav = $('.rail-nav');
-    if (nav && !nav.__m266RailNav) {
-      nav.__m266RailNav = true;
-      nav.addEventListener('click', function (e) {
-        var b = e.target && e.target.closest ? e.target.closest('.rail-btn') : null;
-        if (b && b.id === RAIL_ID) return;
-        clearPerfActive(false);          /* 点了别的导航项：摘掉本按钮的高亮 */
+  /* 导航：复刻 index.html 里闭包内的 go()（动态按钮拿不到它的绑定） */
+  function showPerf() {
+    try {
+      $$('.rail-btn[data-page]').forEach(function (x) {
+        x.classList.toggle('active', x.id === RAIL_ID);
       });
-    }
-    var seg = doc.getElementById('setSeg');
-    if (seg && !seg.__m266RailSeg) {
-      seg.__m266RailSeg = true;
-      seg.addEventListener('click', function (e) {
-        var b = e.target && e.target.closest ? e.target.closest('button[data-tab]') : null;
-        if (!b) return;
-        if (b.getAttribute('data-tab') === 'perf') markPerfActive();
-        else if (settingsVisible()) clearPerfActive(true);  /* 在设置页切到别的分栏：高亮回到「设置」 */
+      $$('.page').forEach(function (p) {
+        p.classList.toggle('active', p.id === PAGE_ID);
       });
-    }
+      var lbl = doc.getElementById('pageLabel');
+      if (lbl) lbl.textContent = 'Performance';
+      var pages = doc.getElementById('pages');
+      if (pages && pages.scrollTo) pages.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (e) { console.warn('[patch 266] nav', e); }
+    tick();
+  }
+
+  function buildPage() {
+    if (doc.getElementById(PAGE_ID)) return;
+    var pages = doc.getElementById('pages');
+    if (!pages) return;
+    var sec = doc.createElement('section');
+    sec.className = 'page';
+    sec.id = PAGE_ID;
+    sec.innerHTML =
+      '<style>' +
+      '#page-perf{max-width:var(--content-max)}' +
+      '</style>' +
+      '<div class="sec-head" style="margin-top:2px">' +
+      '  <h2>性能</h2>' +
+      '</div>' +
+      '<div id="' + WRAP_ID + '"></div>';
+    pages.appendChild(sec);
   }
 
   function buildRail() {
-    if (doc.getElementById(RAIL_ID)) { bindRail(); return true; }
+    if (doc.getElementById(RAIL_ID)) return true;
     var notices = railBtn('notices');
     if (!notices || !notices.parentNode) return false;
     var b = doc.createElement('button');
     b.className = 'rail-btn';
     b.type = 'button';
     b.id = RAIL_ID;
+    b.setAttribute('data-page', 'perf');
     b.setAttribute('aria-label', '性能');
     b.innerHTML =
       '<span class="rb-ico">' + RAIL_ICON + '</span>' +
       '<span class="rb-label">性能</span>' +
       '<span class="rail-pop">' +
         '<span class="pop-t">' + RAIL_ICON + '性能</span>' +
-        '<span class="pop-d">实时 CPU、内存曲线与运行限制</span>' +
+        '<span class="pop-d">实时 CPU 与内存占用曲线</span>' +
       '</span>';
     b.addEventListener('click', function (e) {
       try { e.preventDefault(); } catch (err) {}
-      openPerf();
+      showPerf();
     });
     notices.parentNode.insertBefore(b, notices.nextSibling);
-    bindRail();
     return true;
   }
 
@@ -400,9 +364,6 @@
   }
   setTimeout(mount, 2600);
   setTimeout(mount, 5200);
-  setTimeout(toTop, 1500);
-  setTimeout(toTop, 3400);
-  setTimeout(toTop, 6400);
 
   /* 页面隐藏时计时器照旧存在，但 tick 会自己跳过；这里只处理「切回来立刻画一帧」 */
   doc.addEventListener('visibilitychange', function () {

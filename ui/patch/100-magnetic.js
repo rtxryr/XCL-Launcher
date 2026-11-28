@@ -265,14 +265,11 @@ html[data-motion="off"] .m100-tilt::before{ opacity:0 !important; }
 
   function collectCards() {
     resetCards();
+    /* 1.1.10：用户反馈卡片悬停时的左右位移/倾斜（3D tilt）观感不好，全部取消。
+       只挡卡片，不动主按钮的磁吸（stepBtn 是另一套逻辑）。 */
+    return;
     var page = S.pages && S.pages.querySelector('.page.active');
     if (!page) return;
-    /* 1.1.9：这几个页面的卡片不再做 3D 倾斜与光斑跟随（用户点名排除）。
-       只挡卡片，不动按钮磁吸（m100-track 是另一套逻辑）。 */
-    var pageId = page.id || '';
-    if (pageId === 'page-home' || pageId === 'page-online' ||
-        pageId === 'page-resources' || pageId === 'page-notices' ||
-        pageId === 'page-feedback') return;
     var all = page.querySelectorAll('.glass');
     var picked = 0;
     for (var i = 0; i < all.length && picked < MAX_CARDS; i++) {
