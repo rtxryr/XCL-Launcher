@@ -77,6 +77,10 @@
          必须用同等「双 ID + 属性」的优先级才盖得住 */
       'html[data-radius] #page-settings #setSeg{border-radius:var(--r-m)}',
       'html[data-radius] .seg button{border-radius:calc(var(--r-follow) * .82)}',
+      /* 190 号补丁给分段控件加了滑动的白色指示块，它写死 8px 圆角，
+         按钮跟着界面圆角变了它不变，选中块就会露出尖角、看着"贴边"。
+         让它跟按钮同一套曲率。 */
+      'html[data-radius] .m190-seg > .m190-ind{border-radius:calc(var(--r-follow) * .82)}',
       /* 输入框（连接页、联机房间号、资源搜索等） */
       'html[data-radius] .inp{border-radius:var(--r-m)}',
       'html[data-radius] .inp-sm,html[data-radius] input.inp-sm{border-radius:calc(var(--r-follow) * .82)}',

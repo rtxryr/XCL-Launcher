@@ -64,13 +64,13 @@
     return t / a.length;
   }
 
-  /* 0~100 → viewBox 坐标；右对齐，新点永远贴右边。
+  /* 0~100 → viewBox 坐标；左对齐，新点向右延伸。
      宽度按实际像素取，不做拉伸，圆点才是正圆。 */
   function geometry(arr, W) {
     if (!arr.length) return null;
     var step = W / (N - 1);
     var pts = arr.map(function (v, i) {
-      var x = W - (arr.length - 1 - i) * step;
+      var x = i * step;
       var y = VB_H - (v / 100) * (VB_H - 8) - 4;
       return [x, y];
     });
@@ -262,6 +262,7 @@
   }
 
   function mount() {
+    bindRail();
     if (!buildCard()) { toTop(); return; }
     paintEmpty('m266Cpu');
     paintEmpty('m266Mem');
@@ -277,6 +278,120 @@
     if (!pane || !card) return;
     if (pane.firstElementChild !== card) pane.insertBefore(card, pane.firstElementChild);
   }
+
+  /* ---------------- 侧栏「性能」入口 ----------------
+     不改 index.html：运行时把按钮插到「通知」之后（资源 / 通知 / 性能 / 插件）。
+     不带 data-page（go() 只认白名单里的页面容器），点击后走「设置 → 性能分栏」，
+     再手动把 active 从「设置」挪到本按钮上。 */
+  var RAIL_ID = 'railPerf';
+  var RAIL_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M3.4 20.4h17.2"/>' +
+      '<path d="M6.8 20.4v-5.8"/><path d="M11.6 20.4V9.6"/>' +
+      '<path d="M16.4 20.4V4.8"/><path d="M21 20.4v-8.4"/>' +
+    '</svg>';
+
+  function railBtn(page) {
+    return $('.rail-btn[data-page="' + page + '"]');
+  }
+
+  /* index.html 启动时会 click() 上次停留的分栏（main.js 的 mc.setTab），
+     那时页面可能还停在主页——只有设置页真的可见才动高亮，否则会误点亮「性能」。 */
+  function settingsVisible() {
+    var p = doc.getElementById('page-settings');
+    return !!(p && p.classList.contains('active'));
+  }
+
+  function markPerfActive() {
+    if (!settingsVisible()) return;
+    var b = doc.getElementById(RAIL_ID);
+    if (b) b.classList.add('active');
+    var s = railBtn('settings');
+    if (s) s.classList.remove('active');
+    var lbl = doc.getElementById('pageLabel');
+    if (lbl) lbl.textContent = 'Performance';
+  }
+
+  function clearPerfActive(restoreSettings) {
+    var b = doc.getElementById(RAIL_ID);
+    if (!b || !b.classList.contains('active')) return;
+    b.classList.remove('active');
+    if (!restoreSettings) return;
+    var s = railBtn('settings');
+    if (s) s.classList.add('active');
+    var lbl = doc.getElementById('pageLabel');
+    if (lbl) lbl.textContent = 'Settings';
+  }
+
+  function openPerfTab(tries) {
+    var seg = doc.getElementById('setSeg');
+    var tab = seg && seg.querySelector('button[data-tab="perf"]');
+    if (tab) { tab.click(); markPerfActive(); return; }
+    /* 225 号补丁可能比这里晚：分栏按钮还没出现就短轮询兜底 */
+    if ((tries | 0) < 40) setTimeout(function () { openPerfTab((tries | 0) + 1); }, 100);
+  }
+
+  function openPerf() {
+    var s = railBtn('settings');
+    if (s) s.click();                    /* 复用 index.html 的 go('settings') */
+    else return;
+    openPerfTab(0);
+    markPerfActive();                    /* go() 会把 active 标在「设置」上，这里挪过来 */
+  }
+
+  function bindRail() {
+    var nav = $('.rail-nav');
+    if (nav && !nav.__m266RailNav) {
+      nav.__m266RailNav = true;
+      nav.addEventListener('click', function (e) {
+        var b = e.target && e.target.closest ? e.target.closest('.rail-btn') : null;
+        if (b && b.id === RAIL_ID) return;
+        clearPerfActive(false);          /* 点了别的导航项：摘掉本按钮的高亮 */
+      });
+    }
+    var seg = doc.getElementById('setSeg');
+    if (seg && !seg.__m266RailSeg) {
+      seg.__m266RailSeg = true;
+      seg.addEventListener('click', function (e) {
+        var b = e.target && e.target.closest ? e.target.closest('button[data-tab]') : null;
+        if (!b) return;
+        if (b.getAttribute('data-tab') === 'perf') markPerfActive();
+        else if (settingsVisible()) clearPerfActive(true);  /* 在设置页切到别的分栏：高亮回到「设置」 */
+      });
+    }
+  }
+
+  function buildRail() {
+    if (doc.getElementById(RAIL_ID)) { bindRail(); return true; }
+    var notices = railBtn('notices');
+    if (!notices || !notices.parentNode) return false;
+    var b = doc.createElement('button');
+    b.className = 'rail-btn';
+    b.type = 'button';
+    b.id = RAIL_ID;
+    b.setAttribute('aria-label', '性能');
+    b.innerHTML =
+      '<span class="rb-ico">' + RAIL_ICON + '</span>' +
+      '<span class="rb-label">性能</span>' +
+      '<span class="rail-pop">' +
+        '<span class="pop-t">' + RAIL_ICON + '性能</span>' +
+        '<span class="pop-d">实时 CPU、内存曲线与运行限制</span>' +
+      '</span>';
+    b.addEventListener('click', function (e) {
+      try { e.preventDefault(); } catch (err) {}
+      openPerf();
+    });
+    notices.parentNode.insertBefore(b, notices.nextSibling);
+    bindRail();
+    return true;
+  }
+
+  function bootRail(n) {
+    if (buildRail()) return;
+    if ((n | 0) < 30) setTimeout(function () { bootRail((n | 0) + 1); }, 200);
+  }
+
+  bootRail(0);
 
   if (doc.readyState === 'loading') {
     doc.addEventListener('DOMContentLoaded', function () { setTimeout(mount, 900); });

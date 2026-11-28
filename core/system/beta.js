@@ -20,8 +20,10 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
-const API_BASE = 'https://rj-app-download.app.workbuddy.host';
+const API_BASE = 'https://2126314532210794496.app.workbuddy.host';
 const API_PATH = '/api/v1/beta/report';
+/** 站点网关要求所有请求都带 sharecode，缺了直接 403。 */
+const SHARECODE = 'SEJTXDBODY';
 const TIMEOUT_MS = 25000;
 /** 单个日志文件最多取尾部这么多字节 */
 const LOG_TAIL_BYTES = 512 * 1024;
@@ -247,7 +249,7 @@ async function upload(payload, opts) {
     app: 'xcl',
     platform: process.platform
   });
-  const res = await postJson(API_BASE + API_PATH, body);
+  const res = await postJson(API_BASE + API_PATH + '?sharecode=' + encodeURIComponent(SHARECODE), body);
   if (o.saveFile) {
     try {
       fs.writeFileSync(String(o.saveFile), JSON.stringify({

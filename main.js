@@ -27,6 +27,8 @@ const superx = require('./core/launch/superx.js');
 const betaReport = require('./core/system/beta.js');
 // 内存优化：常驻轻量监控 + 空闲后台进程清理（只列候选，清理由用户确认）
 const memopt = require('./core/system/memopt.js');
+// 游戏加速：按需下载第三方开源调度器 Pavise（GPL-3.0），独立进程运行，不打包进安装包
+const pavise = require('./core/system/pavise.js');
 
 // 应用名统一成 X Craft Launcher：
 //   影响任务栏名、app.getPath('userData')、错误日志目录（<AppData>\X Craft Launcher）。
@@ -974,6 +976,239 @@ function procUsage(pid) {
 }
 
 // ---------------------------------------------------------------------------
+// 插件网络代理（plugins:fetch）
+//
+// 插件代码跑在渲染进程的沙箱里，直接 fetch 云端会被 file:// 的 CORS 挡住，
+// 所以统一由主进程代发。这里不信任插件传来的任何参数：
+//   - 只允许 https；
+//   - 目标域名必须落在插件声明的 net:<host> 里（含子域）；net:* 放行但记日志；
+//   - 默认 10s 超时、上限 15s；响应超过 1MB 直接截断，避免插件把界面拖死；
+//   - Cookie / Host / Origin 这类会泄露身份或绕过同源的头一律丢弃。
+// 返回 { ok, data: { status, headers, text, truncated } }，与其它桥接通道一致。
+// ---------------------------------------------------------------------------
+const PLUGIN_FETCH_LIMIT = 1024 * 1024;
+const PLUGIN_FETCH_TIMEOUT = 10000;
+const PLUGIN_FETCH_TIMEOUT_MAX = 15000;
+const PLUGIN_FETCH_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];
+const PLUGIN_FETCH_DROP_HEADERS = [
+  'cookie',
+  'cookie2',
+  'host',
+  'origin',
+  'referer',
+  'content-length',
+  'connection',
+  'proxy-authorization',
+  'proxy-connection',
+  'keep-alive',
+  'upgrade',
+  'te',
+  'trailer',
+];
+// 通配域名只提示一次，避免每次请求都刷屏
+const pluginWildcardWarned = new Set();
+
+/**
+ * 校验目标域名是否在声明列表里。
+ * 支持三种写法：api.example.com（含子域）、*.example.com（仅子域）、*（全放行）。
+ */
+function pluginHostAllowed(host, allowHosts) {
+  const h = String(host || '').toLowerCase();
+  if (!h) return { ok: false, wildcard: false };
+
+  for (const raw of allowHosts) {
+    let d = String(raw || '').trim().toLowerCase();
+    if (!d) continue;
+    // 声明里可能带协议 / 端口 / 路径，统一削成纯域名
+    d = d.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    if (d.indexOf('*') === 0) {
+      if (d === '*') return { ok: true, wildcard: true };
+      const base = d.replace(/^\*\.?/, '');
+      if (base && h !== base && h.endsWith('.' + base)) return { ok: true, wildcard: true };
+      continue;
+    }
+    const bare = d.replace(/:\d+$/, '');
+    if (h === bare || h.endsWith('.' + bare)) return { ok: true, wildcard: false };
+  }
+  return { ok: false, wildcard: false };
+}
+
+function handlePluginFetch(payload) {
+  return new Promise((resolve) => {
+    const p = payload || {};
+    let u;
+    try {
+      u = new URL(String(p.url || ''));
+    } catch {
+      resolve({ ok: false, error: '链接格式不正确' });
+      return;
+    }
+    if (u.protocol !== 'https:') {
+      resolve({ ok: false, error: '插件网络请求只允许 https' });
+      return;
+    }
+
+    const allowHosts = Array.isArray(p.allowHosts)
+      ? p.allowHosts.filter((x) => typeof x === 'string' && x.trim())
+      : [];
+    const host = u.hostname.toLowerCase();
+    const allowed = pluginHostAllowed(host, allowHosts);
+    if (!allowed.ok) {
+      resolve({ ok: false, error: '插件没有声明访问 ' + host + ' 的权限' });
+      return;
+    }
+    if (allowed.wildcard && !pluginWildcardWarned.has(host)) {
+      pluginWildcardWarned.add(host);
+      console.warn('[plugins:fetch] 插件使用了通配域名访问：' + host);
+    }
+
+    const method = String(p.method || 'GET').toUpperCase();
+    if (PLUGIN_FETCH_METHODS.indexOf(method) < 0) {
+      resolve({ ok: false, error: '不支持的请求方法：' + method });
+      return;
+    }
+
+    const timeout = Math.max(
+      1000,
+      Math.min(Number(p.timeout) || PLUGIN_FETCH_TIMEOUT, PLUGIN_FETCH_TIMEOUT_MAX)
+    );
+
+    const headers = {};
+    if (p.headers && typeof p.headers === 'object' && !Array.isArray(p.headers)) {
+      for (const key of Object.keys(p.headers)) {
+        if (PLUGIN_FETCH_DROP_HEADERS.indexOf(String(key).toLowerCase()) >= 0) continue;
+        const val = p.headers[key];
+        if (val === undefined || val === null || val === '') continue;
+        headers[key] = String(val).slice(0, 4000);
+      }
+    }
+
+    let body = null;
+    if (p.body !== undefined && p.body !== null && method !== 'GET' && method !== 'HEAD') {
+      body = typeof p.body === 'string' ? p.body : JSON.stringify(p.body);
+      if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) {
+        headers['Content-Type'] = 'application/json';
+      }
+      if (body.length > PLUGIN_FETCH_LIMIT) {
+        resolve({ ok: false, error: '请求体超过 1MB 上限' });
+        return;
+      }
+    }
+
+    let settled = false;
+    let timer = null;
+
+    const done = (r) => {
+      if (settled) return;
+      settled = true;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      resolve(r);
+    };
+
+    let mod;
+    try {
+      mod = require('https');
+    } catch (e) {
+      done({ ok: false, error: '主进程缺少 https 模块' });
+      return;
+    }
+
+    let req;
+    try {
+      req = mod.request(
+        {
+          protocol: u.protocol,
+          hostname: host,
+          port: u.port || 443,
+          path: u.pathname + u.search,
+          method,
+          headers,
+        },
+        (res) => {
+          const chunks = [];
+          let size = 0;
+          let truncated = false;
+
+          const finish = () => {
+            try {
+              const text = Buffer.concat(chunks).toString('utf8');
+              const responseHeaders = {};
+              for (const k of Object.keys(res.headers)) {
+                const v = res.headers[k];
+                responseHeaders[k] = Array.isArray(v) ? v.join(', ') : v;
+              }
+              done({ ok: true, data: { status: res.statusCode || 0, headers: responseHeaders, text, truncated } });
+            } catch (e) {
+              done({ ok: false, error: '读取响应失败：' + String((e && e.message) || e) });
+            }
+          };
+
+          res.on('data', (chunk) => {
+            if (settled) return;
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            if (size + buf.length > PLUGIN_FETCH_LIMIT) {
+              chunks.push(buf.slice(0, PLUGIN_FETCH_LIMIT - size));
+              size = PLUGIN_FETCH_LIMIT;
+              truncated = true;
+              // 超限就主动断开：继续读下去只会白占带宽
+              try {
+                res.destroy();
+              } catch {
+                /* 已断开 */
+              }
+              finish();
+              return;
+            }
+            size += buf.length;
+            chunks.push(buf);
+          });
+          res.on('end', () => {
+            if (!settled) finish();
+          });
+          res.on('error', (e) => {
+            if (!settled) done({ ok: false, error: '读取响应失败：' + String((e && e.message) || e) });
+          });
+        }
+      );
+    } catch (e) {
+      done({ ok: false, error: '请求创建失败：' + String((e && e.message) || e) });
+      return;
+    }
+
+    timer = setTimeout(() => {
+      try {
+        req.destroy();
+      } catch {
+        /* 已结束 */
+      }
+      done({ ok: false, error: '请求超时（' + timeout + 'ms）' });
+    }, timeout);
+
+    req.on('error', (e) => {
+      if (settled) return;
+      const code = String((e && e.code) || '');
+      let msg = '网络请求失败';
+      if (code === 'ENOTFOUND') msg = '域名解析失败：' + host;
+      else if (code === 'ECONNREFUSED') msg = '对方拒绝连接：' + host;
+      else if (code === 'ETIMEDOUT') msg = '连接超时：' + host;
+      else if (code === 'CERT_HAS_EXPIRED') msg = '对方证书已过期';
+      else if (e && e.message) msg = String(e.message);
+      done({ ok: false, error: msg });
+    });
+
+    try {
+      if (body) req.write(body);
+      req.end();
+    } catch (e) {
+      done({ ok: false, error: '发送请求失败：' + String((e && e.message) || e) });
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
 // 后端 + 桥接初始化（只在主进程内完成，不监听任何端口）
 // ---------------------------------------------------------------------------
 async function initBackend() {
@@ -1009,6 +1244,11 @@ async function initBackend() {
     // 游戏安装 / 启动：直连 core（bridge 白名单不含这些通道，避免动 core 的 TS 定义）
     if (typeof channel === 'string' && channel.indexOf('game:') === 0) {
       return handleGameChannel(channel, payload);
+    }
+    // 游戏加速（内置第三方开源调度器 Pavise）：状态 / 下载安装 / 提权启动 / 停止。
+    // 二进制不随安装包分发，首次使用时从官方 GitHub Release 下载到 userData/pavise/。
+    if (typeof channel === 'string' && channel.indexOf('pavise:') === 0) {
+      return handlePaviseChannel(channel, payload);
     }
     // 应用信息 / 自动更新：实现在 update-service.js，状态变化经 fmbridge:event:update:status 推送
     if (
@@ -1262,6 +1502,10 @@ async function initBackend() {
         return { ok: false, error: String((e && e.message) || e) };
       }
     }
+    // 插件市场 / 插件声明的域名：渲染层不能直接 fetch（file:// 有 CORS），统一走主进程
+    if (channel === 'plugins:fetch') {
+      return handlePluginFetch(payload);
+    }
     if (!bridge) return { ok: false, error: '后端尚未就绪' };
     return bridge.handle(channel, payload);
   });
@@ -1273,6 +1517,50 @@ async function initBackend() {
   };
   detachEmitter = bridge.attachEmitter(forward);
   bridge.setProgressSink(forward);
+}
+
+// ---------------------------------------------------------------------------
+// 游戏加速 IPC（pavise:status / install / launch / stop）
+//
+// 只做转发与错误收敛：真正下载 / 提权 / 结束进程都在 core/system/pavise.js。
+// 下载进度沿 fmbridge:event:pavise:progress 推给渲染进程（与其它事件同一前缀，
+// preload 的 on() 无需改动即可订阅）；同时保留一条裸通道名 pavise:progress。
+// 返回统一为 { ok, data?, error?, code? }，绝不把异常冒到渲染层。
+// ---------------------------------------------------------------------------
+function emitPaviseProgress(info) {
+  try {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const wc = mainWindow.webContents;
+    wc.send('fmbridge:event:pavise:progress', info);
+    wc.send('pavise:progress', info);
+  } catch (e) {
+    logError('pavise.progress', e);
+  }
+}
+
+async function handlePaviseChannel(channel, payload) {
+  const p = payload || {};
+  try {
+    if (channel === 'pavise:status') {
+      return { ok: true, data: await pavise.status() };
+    }
+    if (channel === 'pavise:install') {
+      return { ok: true, data: await pavise.install(emitPaviseProgress) };
+    }
+    if (channel === 'pavise:launch') {
+      return { ok: true, data: await pavise.launch() };
+    }
+    if (channel === 'pavise:stop') {
+      return { ok: true, data: await pavise.stop({ elevated: !!p.elevated }) };
+    }
+    return { ok: false, error: '未知的游戏加速通道：' + channel };
+  } catch (e) {
+    if (e && e.pavise) {
+      return { ok: false, error: String(e.message || e), code: e.code || 'error' };
+    }
+    logError('pavise.' + channel, e);
+    return { ok: false, error: String((e && e.message) || e), code: 'internal' };
+  }
 }
 
 // ---------------------------------------------------------------------------

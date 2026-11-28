@@ -331,6 +331,22 @@
       });
     }
 
+    /* 插件注册的命令：宿主没起来或一个都没注册时，这一段静默跳过，
+       命令面板本身不受影响。插件卸载后命令自然消失，不用额外清理。 */
+    try {
+      var PH = window.XCLPluginHost;
+      if (PH && PH.commands) {
+        PH.commands.list().forEach(function (c) {
+          addCmds(list, seen, {
+            title: c.title,
+            sub: '插件 · ' + (c.pluginName || c.pluginId || ''),
+            icon: svgWrap(ICON.page),
+            run: function () { PH.commands.run(c.id); }
+          });
+        });
+      }
+    } catch (e) { /* 插件子系统异常不拖累命令面板 */ }
+
     return list;
   }
 

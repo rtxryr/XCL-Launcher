@@ -5,7 +5,9 @@
  *   1) 外观设置顶部插入「启动器背景」卡（预览 + 选择图片 / 选择视频 / 恢复默认）
  *   2) 首次点击任一选择按钮 → 先弹免责声明，同意后才打开文件选择器
  *   3) 选中后由主进程把文件复制到 userData/background/，渲染层用 file:// 引用
- *   4) .bg 里插入独立图层，图片 object-fit:cover，视频静音循环播放；
+ *   4) 选中后不立刻生效：先给 3 秒倒计时（3 → 2 → 1），走完才应用并写
+ *      localStorage；期间点取消 / 再点选择 / 点恢复默认 / 切内置壁纸都会中止
+ *   5) .bg 里插入独立图层，图片 object-fit:cover，视频静音循环播放；
  *      轻量模式 / 关闭界面动效 / 系统减弱动效时只显示首帧，不持续解码
  *
  * 作用域：只往 #tab-appearance 里插一张卡、往 .bg 里插一个图层，不动其它结构。
@@ -71,6 +73,21 @@
       '.m220-btns button.m220-primary{background:var(--accent);border-color:transparent;color:var(--on-accent,#08120e)}',
       '.m220-btns button[disabled]{opacity:.45;pointer-events:none}',
       '.m220-note{padding:0 0 8px;font-size:11.5px;line-height:1.6;color:var(--txt-3)}',
+
+      /* 3 秒倒计时：盖在预览图上，不占布局；毛玻璃与圆角跟主题走 */
+      '.m220-cd{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;',
+      '  gap:3px;cursor:pointer;border-radius:inherit;',
+      '  background:color-mix(in srgb,var(--panel-2) 74%,transparent);',
+      '  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}',
+      '.m220-cd>svg{width:17px;height:17px;color:var(--txt-3);margin-bottom:2px}',
+      '.m220-cd-n{font-size:30px;font-weight:650;line-height:1;color:var(--accent);',
+      '  font-variant-numeric:tabular-nums}',
+      '.m220-cd-t{font-size:11.5px;color:var(--txt-2)}',
+      '.m220-cd-x{margin-top:9px;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 13px;',
+      '  border-radius:min(14px,var(--r-m,16px));border:1px solid var(--stroke);background:var(--panel);',
+      '  color:var(--txt);font-size:12px;cursor:pointer}',
+      '.m220-cd-x:hover{background:var(--panel-2);border-color:var(--stroke-2,var(--stroke))}',
+      '.m220-cd-x svg{width:12px;height:12px;color:currentColor}',
 
       /* 免责声明弹窗 */
       '#m220Modal{position:fixed;inset:0;z-index:950;display:grid;place-items:center;padding:24px;',
@@ -216,6 +233,101 @@
     }
   }
 
+  /* ---------------- 3 秒倒计时 ----------------
+     选完文件不立刻生效：预览图上盖一层倒计时，3 → 2 → 1，走完才 applyItem
+     并写 localStorage。中止路径：点取消 / 再点一次选择 / 点恢复默认 / 切到
+     内置壁纸。
+     注意主进程的 bg:choose 在弹出选择器的同时就把文件复制进 userData 并删掉
+     了旧背景（一次只保留一个），所以「取消」没有旧文件可退回，只能把这次
+     复制进来的文件一并清掉，回到「无自定义背景」——否则下次启动 refreshCurrent
+     会把这个被取消的背景又应用回来。 */
+  var CD = { timer: 0, left: 0, pending: null };
+
+  function cdBox() { return doc.getElementById('m220Cd'); }
+
+  function cdPaint() {
+    var n = doc.getElementById('m220CdNum');
+    var t = doc.getElementById('m220CdT');
+    if (n) n.textContent = String(CD.left);
+    if (t) {
+      t.textContent = CD.left >= 3 ? '秒后生效，可以取消'
+        : (CD.left === 2 ? '点取消可以撤销' : '即将生效');
+    }
+  }
+
+  function cdStop() {
+    if (CD.timer) { clearInterval(CD.timer); CD.timer = 0; }
+    var box = cdBox();
+    if (box && box.parentNode) box.parentNode.removeChild(box);
+    CD.left = 0;
+    CD.pending = null;
+  }
+
+  function cdMount() {
+    var prev = doc.getElementById('m220Preview');
+    if (!prev) return;
+    var old = cdBox();
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var box = doc.createElement('div');
+    box.className = 'm220-cd';
+    box.id = 'm220Cd';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', '背景将在 3 秒后生效');
+    box.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+        '<circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.1 1.9"/></svg>' +
+      '<div class="m220-cd-n" id="m220CdNum">3</div>' +
+      '<div class="m220-cd-t" id="m220CdT">秒后生效，可以取消</div>' +
+      '<button type="button" class="m220-cd-x" id="m220CdX">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">' +
+          '<path d="M7 7l10 10M17 7 7 17"/></svg>' +
+        '取消</button>';
+    prev.appendChild(box);
+    /* 整层都可点：点数字、点空白、点取消，都是「别改了」 */
+    box.addEventListener('click', function (e) {
+      e.stopPropagation();
+      cancelCountdown(true);
+    });
+    cdPaint();
+  }
+
+  function startCountdown(item, kind) {
+    if (!item) return;
+    cdStop();
+    CD.pending = { item: item, kind: kind };
+    CD.left = 3;
+    /* 先把选中项当预览显示（只动预览块，不碰 .bg，也不写 localStorage） */
+    paintPreview(item);
+    cdMount();
+    CD.timer = setInterval(function () {
+      CD.left--;
+      if (CD.left <= 0) { commitCountdown(); return; }
+      cdPaint();
+    }, 1000);
+  }
+
+  function commitCountdown() {
+    var pending = CD.pending;
+    cdStop();
+    if (!pending) return;
+    applyItem(pending.item);
+    /* 与内置壁纸的互斥挪到真正生效这一刻：倒计时期间中止，壁纸还是原来那张 */
+    setWallpaperNone();
+    toast(pending.kind === 'video' ? '背景视频已设置' : '背景图片已设置');
+  }
+
+  function cancelCountdown(announce) {
+    if (!CD.timer) return false;
+    cdStop();
+    bridge('bg:clear', {});
+    removeLayer();
+    del(LS_KIND);
+    del(LS_NAME);
+    paintPreview(null);
+    if (announce) toast('已取消，背景未更改');
+    return true;
+  }
+
   /* ---------------- 设置卡 ---------------- */
   /* 内置壁纸与自定义背景互斥：选内置壁纸就清掉自定义，选自定义就把壁纸设为「无壁纸」 */
   function setWallpaperNone() {
@@ -256,7 +368,8 @@
           '<button type="button" id="m220Clear">恢复默认</button>' +
         '</div>' +
         '<div class="m220-note">支持 PNG / JPG / WebP / GIF 与 MP4 / WebM，视频静音循环。文件只保存在本机；' +
-          '开启轻量模式或关闭界面动效时，视频只显示首帧，不持续解码。选了自定义背景会自动把内置壁纸设为「无壁纸」。</div>';
+          '选择后 3 秒倒计时生效，期间可以取消。开启轻量模式或关闭界面动效时，视频只显示首帧，不持续解码。' +
+          '选了自定义背景会自动把内置壁纸设为「无壁纸」。</div>';
       var hint = host.querySelector('.wp-hint');
       if (hint && hint.parentNode === host) host.insertBefore(card, hint);
       else host.appendChild(card);
@@ -283,6 +396,8 @@
     var clearBtn = doc.getElementById('m220Clear');
 
     function pick(kind) {
+      /* 倒计时还没走完就又点选择：先撤掉上一个待生效，再开新的 */
+      cancelCountdown(false);
       requireAck(function () {
         bridge('bg:choose', { kind: kind }).then(function (r) {
           if (!r) { toast('桌面端才能选择本地文件'); return; }
@@ -290,10 +405,7 @@
           if (!r.ok) { toast('设置失败：' + (r.error || '未知错误')); return; }
           var item = r.data && r.data.item;
           if (!item) return;
-          applyItem(item);
-          paintPreview(item);
-          setWallpaperNone();
-          toast(kind === 'video' ? '背景视频已设置' : '背景图片已设置');
+          startCountdown(item, kind);
         });
       });
     }
@@ -311,6 +423,8 @@
         if (!b) return;
         var v = b.getAttribute('data-wp');
         if (!v || v === 'none') return;
+        /* 倒计时期间切壁纸：停掉待生效（万一还没有图层，计时器也得停） */
+        cdStop();
         if (doc.getElementById(LAYER_ID)) {
           removeLayer();
           del(LS_KIND); del(LS_NAME);
@@ -324,6 +438,8 @@
   }
 
   function clearBg(silent) {
+    /* 有倒计时就直接停掉：下面本来就会清图层、清预览、清磁盘 */
+    cdStop();
     removeLayer();
     del(LS_KIND);
     del(LS_NAME);

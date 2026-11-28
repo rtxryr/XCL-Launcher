@@ -267,11 +267,19 @@ html[data-motion="off"] .m100-tilt::before{ opacity:0 !important; }
     resetCards();
     var page = S.pages && S.pages.querySelector('.page.active');
     if (!page) return;
+    /* 1.1.9：这几个页面的卡片不再做 3D 倾斜与光斑跟随（用户点名排除）。
+       只挡卡片，不动按钮磁吸（m100-track 是另一套逻辑）。 */
+    var pageId = page.id || '';
+    if (pageId === 'page-home' || pageId === 'page-online' ||
+        pageId === 'page-resources' || pageId === 'page-notices' ||
+        pageId === 'page-feedback') return;
     var all = page.querySelectorAll('.glass');
     var picked = 0;
     for (var i = 0; i < all.length && picked < MAX_CARDS; i++) {
       var el = all[i];
       if (el.offsetParent === null) continue;
+      /* 更新日志卡也在排除名单里（它在设置页内，不走上面的页面级判断） */
+      if (el.closest && el.closest('#tab-update')) continue;
       var r = el.getBoundingClientRect();
       if (r.width < MIN_W || r.height < MIN_H) continue;
       el.classList.add('m100-tilt');

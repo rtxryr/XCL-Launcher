@@ -4445,6 +4445,26 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
         </span>
       </button>
 
+      <button class="rail-btn" data-page="plugins">
+        <span class="rb-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3.4" y="3.4" width="7.2" height="7.2" rx="2.2"/>
+            <rect x="13.4" y="3.4" width="7.2" height="7.2" rx="2.2"/>
+            <rect x="3.4" y="13.4" width="7.2" height="7.2" rx="2.2"/>
+            <path d="M17 13.6v7M13.5 17.05h7"/>
+          </svg>
+        </span>
+        <span class="rb-label">插件</span>
+        <span class="rail-pop">
+          <span class="pop-t">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="3.4" width="7.2" height="7.2" rx="2.2"/><rect x="13.4" y="3.4" width="7.2" height="7.2" rx="2.2"/><rect x="3.4" y="13.4" width="7.2" height="7.2" rx="2.2"/><path d="M17 13.6v7M13.5 17.05h7"/></svg>
+            插件
+          </span>
+          <span class="pop-d">云端插件市场与我的插件，装完即用，代码不落本地磁盘。</span>
+          <span class="pop-kv"><span>已启用</span><b id="popPluginCount">—</b></span>
+        </span>
+      </button>
+
       <button class="rail-btn" data-page="settings">
         <span class="rb-ico">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -5314,6 +5334,11 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
         </div>
       </section>
 
+      <!-- ===== 插件（内容由 patch/269 渲染） ===== -->
+      <section class="page" id="page-plugins">
+        <div id="plgRoot"></div>
+      </section>
+
       <!-- ===== 设置 ===== -->
       <section class="page" id="page-settings">
         <div class="sec-head" style="margin-top:2px"><h2>设置</h2></div>
@@ -5753,7 +5778,7 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
           <div class="glass upd-card">
             <div class="upd-cur">
               <span class="upd-cur-t">当前版本</span>
-              <b id="updCurVer">v1.1.7</b>
+              <b id="updCurVer">v1.1.9</b>
               <span class="upd-when">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -5802,7 +5827,7 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
             <div class="ab-id">
               <b>X Craft Launcher</b>
               <span class="ab-sub">我的世界启动器</span>
-              <span class="ab-ver" id="aboutVer">v1.1.7</span>
+              <span class="ab-ver" id="aboutVer">v1.1.9</span>
             </div>
           </div>
 
@@ -6078,7 +6103,7 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
   applyUser(userName, true);
 
   /* ---------- 导航 ---------- */
-  const LABELS = { home:'Home', online:'Online', install:'Install', resources:'Resources', notices:'Notices', settings:'Settings' };
+  const LABELS = { home:'Home', online:'Online', install:'Install', resources:'Resources', notices:'Notices', plugins:'Plugins', settings:'Settings' };
   $$('.rail-btn[data-page]').forEach(btn => {
     btn.addEventListener('click', () => go(btn.dataset.page));
   });
@@ -7419,17 +7444,37 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
   };
 
   /* ---------- 设置分页 ---------- */
-  const ABOUT_VERSION = '1.1.7';   /* 与 desktop-app/package.json 的 version 保持一致 */
+  const ABOUT_VERSION = '1.1.9';   /* 与 desktop-app/package.json 的 version 保持一致 */
 
   /* ---------- 更新日志（从新到旧；发版时在这里补一条） ---------- */
   const CHANGELOG = [
     {
-      ver: '1.1.7', date: '2026-11-21',
+      ver: '1.1.9', date: '2026-11-28',
       items: [
-        '外观设置新增「图标」：启动器图标可以单独配色了。标题栏、侧栏、关于页和新手引导里用的是同一枚图标，改了颜色处处一起变。',
-        '默认「跟随主题」，换配色方案时图标自动跟着走；选「自定义」之后就不再受主题影响，可以直接点经典绿、蔚蓝、浅蓝、雪白、石墨、经典橙、薰衣草这七个色块，也可以用取色器挑任意颜色。',
-        '图标图形给了三款，随时切：棱面（顶面填一层同色，体积感强，缩到小尺寸也认得出）、镂空（大立方体里嵌一枚小立方体）、线性（纯描边的等轴方块）。三款都是矢量，放大到壁纸尺寸也不会有锯齿。',
-        '标题栏左上角那枚图标原来是固定颜色的位图，跟界面配色对不上，这次换成同一套矢量图形，跟着图标设置一起变色。'
+        '安装向导重做：窗口固定大小、不能拉伸，Win11 上带系统圆角，背景跟随系统深浅色。完成页可以勾选「在桌面创建快捷方式」「添加到任务栏」「立即运行」。任务栏这一项受系统限制，部分电脑可能不生效。',
+        '接口地址全部换到新站：检查更新和通知不再指向已经停用的旧域名，这两个功能恢复正常。插件市场依赖的云端服务还在迁移，这一版先不保证能用。',
+        '外观精简：去掉图标配色自定义，图标改回跟随主题；主页、联机、资源、通知、反馈、更新日志里的卡片不再跟着鼠标倾斜；联机页「一键开服」按钮从胶囊改成圆角方形，和主题一致。',
+        '全局圆角改成连续曲率（squircle），边角过渡更接近系统原生控件，不再是标准的四分之一圆。',
+        '性能：实时曲线改成从左往右生长，开面板后能立刻看到走势；左侧栏新增「性能」入口，位置在「资源」和「通知」之间，点进去直接到性能分栏。',
+        '新增「游戏加速」：内置 Pavise（GPL-3.0，独立进程运行），首次使用时从官方仓库下载，启动需要管理员权限，游戏退出后自动还原调度。不支持的系统或安全软件拦截时会明确提示，不会静默失败。',
+        '左上角图标提亮，深色主题下不再发闷。'
+      ]
+    },
+    {
+      ver: '1.1.8', date: '2026-11-27',
+      items: [
+        '新增「插件」页：侧栏在「设置」上方多了一个入口，进去是云端插件市场。可以按关键词搜、按分类筛，点卡片看完整说明和它申请的权限，点「启用」直接从云端装进内存，不用下载文件、不落本地磁盘。',
+        '插件能力（API v1）：命令（Ctrl+K 能搜到）、面板、提示与确认框、按插件隔离的本地存储、读当前实例与账号信息、发起启动、按域名白名单发网络请求、订阅实例切换/启动退出/主题变化事件。',
+        '插件跑在受限沙箱里：拿不到 require、process、fs、fetch，没声明过的权限一调就报错，报错只写进该插件自己的日志，不会把启动器带崩。',
+        '客户端内可以直接发布插件：在「插件 → 发布」填信息、贴代码提交，人工审核通过后对所有人生效；「我提交的插件」会显示待审核 / 已上架 / 已驳回，驳回会带审核意见。',
+        '「开发我的插件」给了两条路：自己写（内置完整开发规范，可导出 TXT），或者把提示词一键复制到 Agent / Harness 让它写，提示词里已经带好规范和「更新官网与 GitHub 仓库」的交付要求。'
+      ]
+    },
+    {
+      ver: '1.1.7', date: '2026-11-20',
+      items: [
+        '外观设置新增「图标」：启动器图标可以单独配色了，图案还是原来那枚方块，只换颜色。标题栏、侧栏、关于页和新手引导里用的是同一枚，改了颜色处处一起变。默认「跟随主题」，换配色方案时图标自动跟着走；选「自定义」之后就不再受主题影响，可以直接点经典绿、蔚蓝、浅蓝、雪白、石墨、经典橙、薰衣草这七个色块，也可以用取色器挑任意颜色。',
+        '标题栏左上角那枚图标原来是一张固定颜色的位图，跟界面配色对不上，这次换成矢量绘制，形状与侧栏、关于页的方块保持一致，也跟着图标设置一起变色。'
       ]
     },
     {
@@ -8663,8 +8708,8 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
   window.XCLRoomPass = ROOMPW;
 
   /* ================= 联机（对接线上联机上线 API） ================= */
-  const MP_BASE  = 'https://rj-app-download.app.workbuddy.host';
-  const MP_SHARE = '4XX2XCSHDN';
+  const MP_BASE  = 'https://2126314532210794496.app.workbuddy.host';
+  const MP_SHARE = 'SEJTXDBODY';
   const mp = { online:false, sessionId:'', service:null, room:null, transport:'direct',
                heartbeatTimer:null };
 
@@ -9252,7 +9297,7 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
      —— 侧栏「通知」页 / 全屏通知 / 横幅通知 / 未读红点
      —— 一切网络失败静默降级为「无通知」，控制台不抛未捕获异常
      ========================================================================== */
-  const NT_VERSION = '1.1.7';
+  const NT_VERSION = '1.1.9';
   const NT_SVG_BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.6a6 6 0 1 0-12 0c0 5.2-2 6.6-2 6.6h16s-2-1.4-2-6.6Z"/><path d="M13.7 19a2 2 0 0 1-3.4 0"/></svg>';
   const NT_SVG_INFO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 10.7v5.9M12 7.5v.1"/></svg>';
   const NT_SVG_UP   = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19.2V6.6"/><path d="m7.2 11.4 4.8-4.8 4.8 4.8"/></svg>';
@@ -15716,6 +15761,12 @@ if (!window.FMBridge) {
 <script src="patch/265-memopt.js" data-patch="265"></script>
 <script src="patch/266-perf-live.js" data-patch="266"></script>
 <script src="patch/267-icon.js" data-patch="267"></script>
+<script src="patch/268-plugin-runtime.js" data-patch="268"></script>
+<script src="patch/269-plugin-ui.js" data-patch="269"></script>
+<script src="patch/270-langseg.js" data-patch="270"></script>
+<script src="patch/271-game-boost.js" data-patch="271"></script>
+<script src="patch/272-squircle.js" data-patch="272"></script>
+<script src="patch/273-icon-bright.js" data-patch="273"></script>
 <!-- ===== /ui/patch ===== -->
 </body>
 </html>

@@ -1,0 +1,532 @@
+/* ------------------------------------------------------------------
+ * patch/271-game-boost.js — 设置页「游戏加速」卡（内置第三方开源组件 Pavise）
+ *
+ * 功能：把独立进程运行的 Pavise 调度器接进启动器，但不复刻它的原生界面：
+ *   未安装 → 「下载并安装」（首次先弹说明：来源 / 作者 / 许可证 / 需要管理员权限）
+ *   已安装 → 「启动加速」（走系统 UAC）/ 「停止加速」
+ *
+ * 合规约定（不要在后续改动里破坏）：
+ *   - 二进制不随启动器分发，只提供官方 GitHub Release 的下载链接；
+ *   - 卡片底部注明 Pavise 的作者、仓库、许可证，不宣称是启动器自有功能；
+ *   - 所有图标为内联 SVG，不使用 emoji；颜色全部走 CSS 变量，跟随深浅主题。
+ * ------------------------------------------------------------------ */
+(function () {
+  'use strict';
+
+  if (window.__xclPatch271) return;
+  window.__xclPatch271 = true;
+
+  var doc = document;
+  var CARD_ID = 'm271Card';
+  var CSS_ID = 'patch-271-style';
+  var MODAL_ID = 'm271Modal';
+  var LS_CONSENT = 'mc.paviseConsent';   /* 记「已看过来源说明」，只弹一次 */
+
+  var REPO = 'github.com/dulaiduwang003/Pavise-Game';
+
+  var state = {
+    busy: false,        /* 安装中 */
+    loading: false,
+    status: null,
+    elevatedStop: false /* 普通结束被拒后，下一次点击用提权结束 */
+  };
+
+  function $(s, r) { return (r || doc).querySelector(s); }
+  function byId(id) { return doc.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  function bridgeReady() {
+    return !!(window.FMBridge && window.FMBridge.available !== false &&
+      typeof window.FMBridge.invoke === 'function');
+  }
+  function bridge(ch, p) {
+    if (!bridgeReady()) return Promise.resolve(null);
+    return Promise.resolve(window.FMBridge.invoke(ch, p || {})).catch(function (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    });
+  }
+  function toast(msg) {
+    if (typeof window.toast === 'function') {
+      try { window.toast(msg); return; } catch (e) { /* 走下面的兜底 */ }
+    }
+    var t = doc.createElement('div');
+    t.className = 'm271-toast';
+    t.textContent = msg;
+    doc.body.appendChild(t);
+    setTimeout(function () { t.remove(); }, 3200);
+  }
+  function fmtMB(n) {
+    n = Number(n) || 0;
+    if (!n) return '';
+    return n >= 1024 * 1024 ? (n / 1048576).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB';
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 样式
+   * ------------------------------------------------------------------ */
+  function injectCss() {
+    if (byId(CSS_ID)) return;
+    var css = [
+      '#' + CARD_ID + '{margin-bottom:16px;padding:0;border-radius:var(--r-l);overflow:hidden}',
+
+      '#' + CARD_ID + ' .m271-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px 12px}',
+      '#' + CARD_ID + ' .m271-ico{width:38px;height:38px;flex:0 0 auto;border-radius:var(--r-m);display:grid;place-items:center;',
+      '  color:var(--accent);background:var(--accent-soft,rgba(111,224,138,.13));border:1px solid var(--accent-line,rgba(111,224,138,.26))}',
+      '#' + CARD_ID + ' .m271-ico svg{width:19px;height:19px}',
+      '#' + CARD_ID + ' .m271-title{flex:1 1 160px;min-width:0}',
+      '#' + CARD_ID + ' .m271-title b{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;',
+      '  color:var(--txt);letter-spacing:-.01em}',
+      '#' + CARD_ID + ' .m271-tag{font-size:9.5px;font-weight:600;letter-spacing:.02em;padding:1.5px 6px;border-radius:var(--r-pill);',
+      '  color:var(--accent);background:var(--accent-soft,rgba(111,224,138,.13));border:1px solid var(--accent-line,rgba(111,224,138,.22))}',
+      '#' + CARD_ID + ' .m271-title>span{display:block;margin-top:3px;font-size:11px;line-height:1.5;color:var(--txt-3);',
+      '  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '#' + CARD_ID + ' .m271-pill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 11px;flex:0 0 auto;',
+      '  border-radius:var(--r-pill);border:1px solid var(--stroke);background:var(--panel-2);',
+      '  font-size:11px;color:var(--txt-2);white-space:nowrap}',
+      '#' + CARD_ID + ' .m271-pill i{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}',
+      '#' + CARD_ID + ' .m271-pill.is-off{color:var(--txt-3);background:transparent;border-color:var(--stroke-2,var(--stroke))}',
+      '#' + CARD_ID + ' .m271-pill.is-on{color:var(--accent);border-color:var(--accent-line,rgba(111,224,138,.26));',
+      '  background:var(--accent-soft,rgba(111,224,138,.12))}',
+      '#' + CARD_ID + ' .m271-pill.is-on i{animation:m271blink calc(1.6s * var(--anim-k,1)) ease-in-out infinite}',
+      '@keyframes m271blink{0%,100%{opacity:1}50%{opacity:.35}}',
+
+      '#' + CARD_ID + ' .m271-body{padding:0 16px 14px}',
+      '#' + CARD_ID + ' .m271-desc{margin:0;font-size:11.5px;line-height:1.7;color:var(--txt-2)}',
+
+      '#' + CARD_ID + ' .m271-prog{display:flex;align-items:center;gap:10px;margin-top:11px}',
+      '#' + CARD_ID + ' .m271-track{flex:1 1 auto;height:5px;border-radius:var(--r-pill);background:var(--panel-3,rgba(255,255,255,.1));overflow:hidden}',
+      '#' + CARD_ID + ' .m271-track i{display:block;height:100%;width:0;border-radius:var(--r-pill);',
+      '  background:var(--accent);transition:width .25s var(--ease,ease)}',
+      '#' + CARD_ID + ' .m271-pct{font-size:11px;color:var(--txt-2);font-variant-numeric:tabular-nums;min-width:74px;text-align:right}',
+
+      '#' + CARD_ID + ' .m271-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:13px}',
+      '#' + CARD_ID + ' .m271-btn{height:32px;padding:0 17px;border-radius:var(--r-pill);font-size:12px;cursor:pointer;',
+      '  border:1px solid var(--stroke);background:var(--panel);color:var(--txt-2);',
+      '  transition:background calc(.18s * var(--anim-k,1)) var(--ease,ease),color .18s,border-color .18s,filter .18s}',
+      '#' + CARD_ID + ' .m271-btn:hover:not(:disabled){color:var(--txt);background:var(--panel-2);border-color:var(--stroke-2,var(--stroke))}',
+      '#' + CARD_ID + ' .m271-btn:disabled{opacity:.5;cursor:not-allowed}',
+      '#' + CARD_ID + ' .m271-primary{color:var(--accent-ink,#08120e);background:var(--accent);border-color:transparent;font-weight:600}',
+      '#' + CARD_ID + ' .m271-primary:hover:not(:disabled){filter:brightness(1.05);background:var(--accent);color:var(--accent-ink,#08120e)}',
+      '#' + CARD_ID + ' .m271-danger{color:#e0705f;background:color-mix(in srgb,#e0705f 13%,transparent);',
+      '  border-color:color-mix(in srgb,#e0705f 34%,transparent);font-weight:600}',
+      '#' + CARD_ID + ' .m271-danger:hover:not(:disabled){color:#e8836f;background:color-mix(in srgb,#e0705f 20%,transparent);',
+      '  border-color:color-mix(in srgb,#e0705f 46%,transparent)}',
+      '#' + CARD_ID + ' .m271-mini{height:28px;padding:0 12px;font-size:11px;border-radius:var(--r-pill)}',
+
+      '#' + CARD_ID + ' .m271-msg{margin-top:10px;font-size:11px;line-height:1.6;color:var(--txt-3);display:none}',
+      '#' + CARD_ID + ' .m271-msg.show{display:block}',
+      '#' + CARD_ID + ' .m271-msg.bad{color:#e0705f}',
+      '#' + CARD_ID + ' .m271-msg.ok{color:var(--accent)}',
+
+      '#' + CARD_ID + ' .m271-fine{margin-top:12px;padding-top:11px;border-top:1px solid var(--stroke);',
+      '  display:flex;flex-direction:column;gap:4px;font-size:10.5px;line-height:1.6;color:var(--txt-3)}',
+      '#' + CARD_ID + ' .m271-fine .m271-warn{color:color-mix(in srgb,var(--txt-3) 88%,#e0a34a)}',
+      '#' + CARD_ID + ' .m271-fine a{color:inherit;text-decoration:none;border-bottom:1px dotted currentColor;cursor:pointer}',
+      '#' + CARD_ID + ' .m271-fine a:hover{color:var(--txt-2)}',
+
+      /* ---------- 首次使用说明（单层，不叠两层弹窗） ---------- */
+      '.m271-mask{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;',
+      '  padding:24px;background:rgba(6,10,14,.42);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);',
+      '  animation:m271Fade .2s ease both}',
+      '@keyframes m271Fade{from{opacity:0}to{opacity:1}}',
+      '.m271-modal{width:min(430px,calc(100vw - 40px));border-radius:var(--r-xl,24px);padding:19px 20px 17px;',
+      '  color:var(--txt);background:linear-gradient(165deg,var(--glass-a),var(--glass-b)),var(--panel-2);',
+      '  border:1px solid var(--stroke);box-shadow:0 34px 80px -36px var(--shadow-2,rgba(0,0,0,.6));',
+      '  backdrop-filter:blur(24px) saturate(150%);-webkit-backdrop-filter:blur(24px) saturate(150%);',
+      '  animation:m271Pop .26s cubic-bezier(.2,1.1,.4,1) both}',
+      '@keyframes m271Pop{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}',
+      '.m271-modal h3{margin:0;display:flex;align-items:center;gap:9px;font-size:14px;font-weight:650;letter-spacing:-.01em}',
+      '.m271-modal h3 svg{width:18px;height:18px;flex:0 0 auto;color:var(--accent)}',
+      '.m271-modal p{margin:11px 0 0;font-size:11.5px;line-height:1.75;color:var(--txt-2)}',
+      '.m271-modal dl{margin:12px 0 0;display:grid;grid-template-columns:64px minmax(0,1fr);gap:7px 12px;',
+      '  font-size:11px;line-height:1.55}',
+      '.m271-modal dt{color:var(--txt-3)}',
+      '.m271-modal dd{margin:0;color:var(--txt-2);word-break:break-word}',
+      '.m271-modal .m271-note{margin-top:12px;padding:9px 11px;border-radius:var(--r-m);',
+      '  border:1px solid var(--stroke);background:var(--panel);font-size:10.5px;line-height:1.65;color:var(--txt-3)}',
+      '.m271-modal .m271-mft{display:flex;justify-content:flex-end;gap:9px;margin-top:16px}',
+      '.m271-modal button{height:32px;padding:0 16px;border-radius:var(--r-pill);font-size:12px;cursor:pointer;',
+      '  border:1px solid var(--stroke);background:var(--panel);color:var(--txt-2);transition:filter .18s,color .18s,background .18s}',
+      '.m271-modal button:hover{color:var(--txt);background:var(--panel-2)}',
+      '.m271-modal button.m271-go{color:var(--accent-ink,#08120e);background:var(--accent);border-color:transparent;font-weight:600}',
+      '.m271-modal button.m271-go:hover{filter:brightness(1.05);background:var(--accent);color:var(--accent-ink,#08120e)}',
+      'html[data-motion="off"] .m271-modal,html[data-motion="off"] .m271-mask{animation:none}',
+
+      '.m271-toast{position:fixed;right:22px;bottom:22px;z-index:9999;padding:11px 18px;border-radius:var(--r-m);',
+      '  background:var(--panel-2);color:var(--txt);border:1px solid var(--stroke);font-size:12.5px;',
+      '  box-shadow:0 20px 44px -24px var(--shadow-2,rgba(0,0,0,.5));max-width:340px;line-height:1.6}'
+    ].join('');
+    var st = doc.createElement('style');
+    st.id = CSS_ID;
+    st.textContent = css;
+    (doc.head || doc.documentElement).appendChild(st);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 图标
+   * ------------------------------------------------------------------ */
+  var SVG_BOLT =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M13.4 2.8 5.2 13.1h5.1L9.9 21.2l8.3-10.5h-5.2l.4-7.9Z"/></svg>';
+
+  /* ------------------------------------------------------------------ *
+   * 卡片
+   * ------------------------------------------------------------------ */
+  function buildCard() {
+    var card = doc.createElement('div');
+    card.className = 'glass list-card';
+    card.id = CARD_ID;
+    card.innerHTML = [
+      '<div class="m271-head">',
+      '  <div class="m271-ico">' + SVG_BOLT + '</div>',
+      '  <div class="m271-title">',
+      '    <b>游戏加速<span class="m271-tag">第三方组件</span></b>',
+      '    <span id="m271Sub">正在读取状态…</span>',
+      '  </div>',
+      '  <span class="m271-pill is-off" id="m271Pill"><i></i><span id="m271PillTxt">未安装</span></span>',
+      '</div>',
+      '<div class="m271-body">',
+      '  <p class="m271-desc">会调整游戏进程的 CPU 核心亲和性与后台优先级，退出后自动还原。需要管理员权限。</p>',
+      '  <div class="m271-prog" id="m271Prog" hidden>',
+      '    <span class="m271-track"><i id="m271Fill"></i></span>',
+      '    <span class="m271-pct" id="m271Pct">0%</span>',
+      '  </div>',
+      '  <div class="m271-actions">',
+      '    <button type="button" class="m271-btn m271-primary" id="m271Main" disabled>读取中…</button>',
+      '    <button type="button" class="m271-btn m271-mini" id="m271Refresh">刷新状态</button>',
+      '  </div>',
+      '  <div class="m271-msg" id="m271Msg"></div>',
+      '  <div class="m271-fine">',
+      '    <span class="m271-warn">Windows 10 2004 及以上；部分安全软件可能拦截。</span>',
+      '    <span>游戏加速由 Pavise（' + esc(REPO) + '，GPL-3.0，作者 bdth）提供，独立进程运行。</span>',
+      '  </div>',
+      '</div>'
+    ].join('');
+    return card;
+  }
+
+  /* 首次使用前的来源说明；返回 Promise<boolean>（true = 同意并继续） */
+  function askConsent() {
+    var seen = '';
+    try { seen = localStorage.getItem(LS_CONSENT) || ''; } catch (e) { /* 隐私模式 */ }
+    if (seen) return Promise.resolve(true);
+
+    return new Promise(function (resolve) {
+      var mask = doc.createElement('div');
+      mask.className = 'm271-mask';
+      mask.id = MODAL_ID;
+      mask.innerHTML = [
+        '<div class="m271-modal" role="dialog" aria-modal="true" aria-labelledby="m271MTitle">',
+        '  <h3 id="m271MTitle">' + SVG_BOLT + '下载游戏加速组件</h3>',
+        '  <p>游戏加速由第三方开源项目 <b>Pavise</b> 提供，它作为一个独立进程运行，不是启动器自带的功能。' +
+        '点击「同意并下载」后，启动器会从官方 GitHub Release 下载 <b>Pavise.exe</b> 到本机用户目录，' +
+        '不会安装到系统目录，也不会随启动器一起分发。</p>',
+        '  <dl>',
+        '    <dt>来源</dt><dd>' + esc(REPO) + '（GitHub 官方 Release）</dd>',
+        '    <dt>作者</dt><dd>bdth</dd>',
+        '    <dt>许可证</dt><dd>GPL-3.0</dd>',
+        '    <dt>权限</dt><dd>运行时需要管理员权限（会弹出 Windows 的 UAC 授权框）</dd>',
+        '  </dl>',
+        '  <div class="m271-note">下载后会校验文件大小与官方 SHA-256；调整只作用于游戏进程，' +
+        '退出加速后自动还原。部分安全软件可能拦截该程序，请自行判断是否放行。</div>',
+        '  <div class="m271-mft">',
+        '    <button type="button" data-act="cancel">暂不下载</button>',
+        '    <button type="button" class="m271-go" data-act="ok">同意并下载</button>',
+        '  </div>',
+        '</div>'
+      ].join('');
+
+      function close(ok) {
+        try { mask.remove(); } catch (e) { /* ignore */ }
+        doc.removeEventListener('keydown', onKey, true);
+        resolve(ok);
+      }
+      function onKey(e) {
+        if (e.key === 'Escape') { e.preventDefault(); close(false); }
+      }
+      mask.addEventListener('click', function (e) {
+        if (e.target === mask) { close(false); return; }
+        var b = e.target.closest && e.target.closest('[data-act]');
+        if (!b) return;
+        var act = b.getAttribute('data-act');
+        if (act === 'cancel') { close(false); return; }
+        if (act === 'ok') {
+          try { localStorage.setItem(LS_CONSENT, String(Date.now())); } catch (e2) { /* ignore */ }
+          close(true);
+        }
+      });
+      doc.addEventListener('keydown', onKey, true);
+      doc.body.appendChild(mask);
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 渲染
+   * ------------------------------------------------------------------ */
+  function setMsg(text, kind) {
+    var el = byId('m271Msg');
+    if (!el) return;
+    el.className = 'm271-msg' + (text ? ' show' : '') + (kind ? ' ' + kind : '');
+    el.textContent = text || '';
+  }
+
+  function render() {
+    var main = byId('m271Main');
+    var pill = byId('m271Pill');
+    var pillTxt = byId('m271PillTxt');
+    var sub = byId('m271Sub');
+    if (!main || !pill) return;
+
+    var st = state.status || {};
+    var installed = !!st.installed;
+    var running = !!st.running;
+
+    if (!bridgeReady()) {
+      main.disabled = true;
+      main.textContent = '仅桌面版可用';
+      main.className = 'm271-btn';
+      if (sub) sub.textContent = '网页预览里没有安装与提权能力';
+      pill.className = 'm271-pill is-off';
+      if (pillTxt) pillTxt.textContent = '不可用';
+      return;
+    }
+
+    if (state.busy) {
+      main.disabled = true;
+      main.textContent = '正在下载…';
+      main.className = 'm271-btn m271-primary';
+    } else if (!installed) {
+      main.disabled = false;
+      main.textContent = '下载并安装';
+      main.className = 'm271-btn m271-primary';
+    } else if (running) {
+      main.disabled = false;
+      main.textContent = state.elevatedStop ? '以管理员停止' : '停止加速';
+      main.className = 'm271-btn m271-danger';
+    } else {
+      main.disabled = false;
+      main.textContent = '启动加速';
+      main.className = 'm271-btn m271-primary';
+    }
+
+    if (sub) {
+      if (running) {
+        sub.textContent = '运行中' + (st.pids && st.pids.length ? ' · PID ' + st.pids.join(', ') : '') +
+          (st.version ? ' · v' + st.version : '');
+      } else if (installed) {
+        sub.textContent = '已安装' + (st.version && st.version !== '未知' ? ' v' + st.version : '') +
+          ' · 独立进程运行，需要管理员权限';
+      } else {
+        sub.textContent = '尚未安装 · 首次使用需联网从官方 Release 下载';
+      }
+    }
+
+    pill.className = 'm271-pill ' + (running ? 'is-on' : installed ? '' : 'is-off');
+    if (pillTxt) pillTxt.textContent = running ? '加速中' : installed ? '已安装' : '未安装';
+  }
+
+  function setProgress(percent, tail) {
+    var box = byId('m271Prog');
+    var fill = byId('m271Fill');
+    var pct = byId('m271Pct');
+    if (!box) return;
+    if (percent == null) { box.hidden = true; return; }
+    box.hidden = false;
+    var v = Math.max(0, Math.min(100, Math.round(percent)));
+    if (fill) fill.style.width = v + '%';
+    if (pct) pct.textContent = tail ? v + '% · ' + tail : v + '%';
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 动作
+   * ------------------------------------------------------------------ */
+  function refresh() {
+    if (state.loading || state.busy || !bridgeReady()) return Promise.resolve();
+    state.loading = true;
+    return bridge('pavise:status', {}).then(function (r) {
+      state.loading = false;
+      if (!r) { render(); return; }
+      if (!r.ok) {
+        setMsg('读取状态失败：' + (r.error || '未知错误'), 'bad');
+        render();
+        return;
+      }
+      state.status = r.data || {};
+      if (!state.status.running) state.elevatedStop = false;
+      render();
+    });
+  }
+
+  function doInstall() {
+    if (state.busy) return;
+    askConsent().then(function (ok) {
+      if (!ok) return;
+      state.busy = true;
+      state.elevatedStop = false;
+      setMsg('正在准备下载…');
+      setProgress(0);
+      render();
+
+      bridge('pavise:install', {}).then(function (r) {
+        state.busy = false;
+        setProgress(null);
+        if (!r || !r.ok) {
+          var code = (r && r.code) || '';
+          var msg = (r && r.error) || '下载失败，请检查网络后重试';
+          if (code === 'verify') msg = '下载的文件校验未通过，已删除，请重新下载';
+          setMsg(msg, 'bad');
+          render();
+          return;
+        }
+        state.status = r.data || {};
+        state.status.running = !!state.status.running;
+        setMsg('已安装' + (state.status.version ? ' v' + state.status.version : '') +
+          '，点「启动加速」开始（会弹出管理员授权）', 'ok');
+        render();
+      });
+    });
+  }
+
+  function doLaunch() {
+    setMsg('正在请求管理员权限，请在系统弹窗里选择「是」…');
+    bridge('pavise:launch', {}).then(function (r) {
+      if (!r || !r.ok) {
+        var code = (r && r.code) || '';
+        if (code === 'elevation-denied') {
+          setMsg('已取消管理员授权，加速没有启动。它需要管理员权限才能调整游戏进程。', 'bad');
+        } else if (code === 'not-installed') {
+          setMsg('还没有安装 Pavise，请先点「下载并安装」。', 'bad');
+        } else {
+          setMsg((r && r.error) || '启动失败，请稍后重试', 'bad');
+        }
+        return refresh();
+      }
+      state.status = Object.assign({}, state.status, { installed: true, running: true, pids: (r.data && r.data.pids) || [] });
+      setMsg('加速已开启。游戏启动后会自动调整它的 CPU 亲和性与后台优先级，退出加速即还原。', 'ok');
+      render();
+      setTimeout(refresh, 1500);
+    });
+  }
+
+  function doStop() {
+    var elevated = state.elevatedStop;
+    setMsg(elevated ? '正在请求管理员权限以结束加速进程…' : '正在停止加速…');
+    bridge('pavise:stop', { elevated: elevated }).then(function (r) {
+      if (!r || !r.ok) {
+        var code = (r && r.code) || '';
+        if (code === 'need-admin') {
+          state.elevatedStop = true;
+          setMsg('Pavise 以管理员权限运行，需要再确认一次管理员授权才能结束它。请再点一次按钮。', 'bad');
+          render();
+          return;
+        }
+        if (code === 'elevation-denied') {
+          setMsg('已取消管理员授权，加速进程仍在运行。', 'bad');
+          return refresh();
+        }
+        setMsg((r && r.error) || '停止失败，请在任务管理器里结束 Pavise.exe', 'bad');
+        return refresh();
+      }
+      state.elevatedStop = false;
+      state.status = Object.assign({}, state.status, { running: false, pids: [] });
+      setMsg('已停止加速，游戏进程的 CPU 亲和性与优先级已还原。', 'ok');
+      render();
+    });
+  }
+
+  function onMainClick() {
+    var st = state.status || {};
+    if (!bridgeReady()) return;
+    if (state.busy) return;
+    if (!st.installed) { doInstall(); return; }
+    if (st.running) { doStop(); return; }
+    doLaunch();
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 下载进度
+   * ------------------------------------------------------------------ */
+  function subscribe() {
+    if (!window.FMBridge || typeof window.FMBridge.on !== 'function') return;
+    try {
+      window.FMBridge.on('pavise:progress', function (info) {
+        if (!info) return;
+        var phase = info.phase || '';
+        if (phase === 'done') { setProgress(100, '完成'); return; }
+        if (!state.busy) return; /* 只在安装期间占用进度条 */
+        var tail = '';
+        if (phase === 'download' && info.total) {
+          tail = fmtMB(info.received) + ' / ' + fmtMB(info.total);
+        } else if (info.version) {
+          tail = info.version;
+        }
+        setProgress(info.percent || 0, tail);
+        if (info.message) setMsg(info.message);
+      });
+    } catch (e) { /* ignore */ }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 挂载
+   * ------------------------------------------------------------------ */
+  function pane() {
+    return byId('tab-perf') || byId('tab-general');
+  }
+
+  function mount() {
+    var host = pane();
+    if (!host) return false;
+    injectCss();
+
+    var card = byId(CARD_ID);
+    if (card) {
+      if (card.parentNode !== host) host.appendChild(card);
+      return true;
+    }
+
+    card = buildCard();
+    /* 放在性能页第一张卡之后；第一张卡还没出来就先放最前 */
+    var second = host.children[1];
+    if (second) host.insertBefore(card, second);
+    else host.appendChild(card);
+
+    byId('m271Main').addEventListener('click', onMainClick);
+    byId('m271Refresh').addEventListener('click', function () {
+      setMsg('');
+      refresh().then(function () { /* 状态已渲染 */ });
+    });
+
+    render();
+    refresh();
+    return true;
+  }
+
+  var lastVisible = false;
+  function tick() {
+    var host = pane();
+    if (!host) return;
+    var visible = !doc.hidden && host.offsetParent !== null;
+    if (visible && !lastVisible) refresh();
+    lastVisible = visible;
+    /* 只在可见且空闲时低频对表，避免后台空转 PowerShell */
+    if (visible && !state.busy && !state.loading) refresh();
+  }
+
+  if (doc.readyState === 'loading') {
+    doc.addEventListener('DOMContentLoaded', function () { setTimeout(mount, 1400); });
+  } else {
+    setTimeout(mount, 1400);
+  }
+  /* 性能分栏由 225-perf-tab.js 生成，可能晚于本文件，多试几次 */
+  setTimeout(mount, 3200);
+  setTimeout(mount, 6000);
+  subscribe();
+  setInterval(tick, 12000);
+  doc.addEventListener('visibilitychange', function () {
+    if (!doc.hidden) refresh();
+  });
+})();

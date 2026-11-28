@@ -46,10 +46,10 @@ const installer = require('./update-installer.js');
 // 常量与小工具
 // ---------------------------------------------------------------------------
 const APP_SLUG = 'xcraft-launcher';
-const DEFAULT_FEED = 'https://rj-app-download.app.workbuddy.host';
+const DEFAULT_FEED = 'https://2126314532210794496.app.workbuddy.host';
 const DEFAULT_INSTALL_KEY = 'XCL-4XX2-2026-INSTALL';
 /** 网关要求所有请求都带 sharecode，否则直接 4xx。 */
-const SHARECODE = '4XX2XCSHDN';
+const SHARECODE = 'SEJTXDBODY';
 
 /** 更新包解压后重新启动的可执行文件名（相对安装目录）。 */
 const RELAUNCH_EXE = 'X Craft Launcher.exe';

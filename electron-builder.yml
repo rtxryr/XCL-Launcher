@@ -50,10 +50,17 @@ nsis:
   perMachine: false
   allowElevation: true
   allowToChangeInstallationDirectory: true
+  # 桌面 / 开始菜单快捷方式仍由安装阶段创建：
+  # 静默安装（/S）不走 UI，完成页的复选框不会执行，所以这两项不能关。
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: X Craft Launcher
   uninstallDisplayName: X Craft Launcher
   deleteAppDataOnUninstall: false
-  runAfterFinish: true
+  # 运行程序改由 build/installer.nsh 的自定义完成页负责（含 --updated / 任务栏等勾选项）
+  runAfterFinish: false
+  # 自定义向导脚本：尺寸固定 + Win11 圆角 + 深浅色背景 + 三复选框完成页
+  include: build/installer.nsh
+  # 先保证能编译通过（自定义脚本里不可避免会触发部分警告）
+  warningsAsErrors: false
   artifactName: X-Craft-Launcher-Setup-${version}.${ext}
