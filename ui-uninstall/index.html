@@ -629,23 +629,23 @@
       }
       if (st === 'removing') {
         setDir(sampleDir);
-        el.verTag.textContent = 'v1.2.3';
+        el.verTag.textContent = 'v1.2.4';
         UI.removing({ text: '正在清理程序文件' });
         return;
       }
       if (st === 'done') {
         setDir(sampleDir);
-        el.verTag.textContent = 'v1.2.3';
+        el.verTag.textContent = 'v1.2.4';
         UI.done();
         return;
       }
       if (st === 'error') {
         setDir(sampleDir);
-        el.verTag.textContent = 'v1.2.3';
+        el.verTag.textContent = 'v1.2.4';
         UI.error({ message: '无法删除 X Craft Launcher.exe，程序可能正在运行' });
         return;
       }
-      UI.confirm({ version: '1.2.3', dir: sampleDir, size_text: '363.4 MB' });
+      UI.confirm({ version: '1.2.4', dir: sampleDir, size_text: '363.4 MB' });
     }, 60);
   }
 })();
