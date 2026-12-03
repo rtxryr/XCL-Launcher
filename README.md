@@ -18,7 +18,7 @@ desktop-app/
   scripts/gen-ico.cjs   # 从 PNG 生成多尺寸 ICO（备用，builder 自带也能生成）
   scripts/pack-dir.cjs  # 手动组装版出包（不依赖 electron-builder，兜底用）
   build/                # 打包资源目录（icon.png / icon.ico / installer.nsh / 卸载器桩）
-  resources/pavis/      # 内置游戏加速引擎（exe 不入库，见该目录 README.md）
+  resources/pavis/      # 内置游戏加速引擎（成品 exe 随仓库分发，改造说明见该目录 README.md）
   ui-uninstall/         # 卸载器界面（自绘窗口，随卸载器桩一起打包）
   core/                 # 【生成物】fusionmc-core/dist 的副本 + 运行时依赖
   ui/index.html         # 【生成物】mc-launcher-v6.html 的副本

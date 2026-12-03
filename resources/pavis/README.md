@@ -4,17 +4,18 @@
 
 | 文件 | 是否入库 | 说明 |
 | --- | --- | --- |
-| `XCL-GameBoost.exe` | 否（`*.exe` 已被 `.gitignore` 排除） | 由下面的源码自行编译得到 |
+| `XCL-GameBoost.exe` | 是（4.6 MB，`.gitignore` 已单独开白名单） | 改造后的成品，克隆下来即可直接打包 |
 | `VERSION.txt` | 是 | 与启动器版本保持一致 |
 | `LICENSE` / `NOTICE` / `SOURCE.txt` | 是 | GPL-3.0 分发必须随附的合规文件 |
 
 ## 缺了这个 exe 会怎样
 
-启动器仍能正常启动和运行，只有切到「性能」面板时加速引擎不可用，界面会提示组件缺失。
+正常情况下不会缺——`XCL-GameBoost.exe` 已随仓库分发。若被手动删除，启动器仍能正常启动和运行，
+只有切到「性能」面板时加速引擎不可用，界面会提示组件缺失。
 `electron-builder.yml` 通过 `extraResources` 把本目录整体复制到安装目录的 `resources/pavis/`，
 `core/system/pavise.js` 只从这个固定位置取可执行文件，不再联网下载。
 
-## 怎么得到它
+## 怎么重新编译（升级上游改造版时）
 
 上游项目：[Pavise-Game](https://github.com/dulaiduwang003/Pavise-Game)（分支 `pavise3x`，GPL-3.0）。
 
