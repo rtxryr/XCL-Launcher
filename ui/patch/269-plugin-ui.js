@@ -123,6 +123,9 @@
       '  font-size:12.5px;cursor:pointer;font-family:inherit;transition:calc(.2s * var(--anim-k)) var(--ease)}',
       '.plg-seg button:hover{color:var(--txt)}',
       '.plg-seg button.on{background:var(--accent);color:#fff;box-shadow:0 4px 14px var(--accent-soft)}',
+      /* 胶囊是 round，不是 squircle：容器和按钮必须同一形状，否则选中块看着比外框方 */
+      '#page-plugins .plg-seg,#page-plugins .plg-seg button{',
+      '  border-radius:var(--r-pill);corner-shape:round}',
 
       '.plg-search{display:flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:var(--r-pill);',
       '  background:var(--panel);border:1px solid var(--stroke);min-width:230px;flex:0 1 300px}',
