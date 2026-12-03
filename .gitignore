@@ -32,3 +32,10 @@ desktop.ini
 *.exe
 *.7z
 *.msi
+
+# 例外：随源码分发的预编译产物与 vendored 运行时依赖
+# （core/ 是构建产物目录、没有 package.json，缺少这些依赖会导致克隆后启动即崩）
+!resources/pavis/XCL-GameBoost.exe
+!build/uninstaller-stub/*.exe
+!core/node_modules/
+!core/node_modules/**
