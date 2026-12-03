@@ -19,9 +19,19 @@ files:
   - update-service.js
   # 安装程序式更新器（update-service.js require；漏了同样启动即崩）
   - update-installer.js
+  # 卸载界面（main.js 顶部的 --uninstall-ui 分支 require 它；漏了会让卸载入口直接崩）
+  - uninstall-ui.js
+  - ui-uninstall/**
   - ui/**
   - core/**
   - package.json
+
+# 内置游戏加速引擎（PAVIS，GPL-3.0）：必须放在 asar 外，独立 exe 无法从 asar 里执行
+extraResources:
+  - from: resources/pavis
+    to: pavis
+    filter:
+      - "**/*"
 
 # 用 asar 打包业务代码；core/ 里的 node_modules 一起进 asar，require 解析不受影响
 asar: true
@@ -63,4 +73,7 @@ nsis:
   include: build/installer.nsh
   # 先保证能编译通过（自定义脚本里不可避免会触发部分警告）
   warningsAsErrors: false
-  artifactName: X-Craft-Launcher-Setup-${version}.${ext}
+  # 注意：这个产物是「静默后端负载包」，由 Electron 安装壳用 /S 调用，**不是**给人双击的。
+  # 用户看到的安装器是 _work/setup-electron 打出来的 X-Craft-Launcher-Setup.exe。
+  # 名字故意不叫 Setup，避免被误双击弹出老式向导。
+  artifactName: XCL-Payload-${version}.${ext}

@@ -5475,7 +5475,7 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
                   <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"/><path d="m8.4 12.2 2.4 2.4 4.8-4.8"/>
                 </svg>
               </div>
-              <div class="opt-main"><b>SHA-1 校验</b><span>下载后逐文件比对指纹，失败自动重试</span></div>
+              <div class="opt-main"><b>资源指纹校验</b><span>游戏资源按 Mojang 官方 SHA-1 指纹逐文件比对，失败自动重试</span></div>
               <div class="switch on" id="swVerify"></div>
             </div>
             <div class="opt-row">
@@ -5778,7 +5778,7 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
           <div class="glass upd-card">
             <div class="upd-cur">
               <span class="upd-cur-t">当前版本</span>
-              <b id="updCurVer">v1.1.10</b>
+              <b id="updCurVer">v1.2.3</b>
               <span class="upd-when">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -5827,7 +5827,7 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
             <div class="ab-id">
               <b>X Craft Launcher</b>
               <span class="ab-sub">我的世界启动器</span>
-              <span class="ab-ver" id="aboutVer">v1.1.10</span>
+              <span class="ab-ver" id="aboutVer">v1.2.3</span>
             </div>
           </div>
 
@@ -7444,10 +7444,44 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
   };
 
   /* ---------- 设置分页 ---------- */
-  const ABOUT_VERSION = '1.1.10';   /* 与 desktop-app/package.json 的 version 保持一致 */
+  const ABOUT_VERSION = '1.2.3';   /* 与 desktop-app/package.json 的 version 保持一致 */
 
   /* ---------- 更新日志（从新到旧；发版时在这里补一条） ---------- */
-  const CHANGELOG = [
+  const CHANGELOG = [    {
+      ver: '1.2.3', date: '2026-12-03',
+      items: [
+        '游戏加速改成内置：不再从 GitHub 下载，装好启动器就有。切到「性能」板块时会自动拉起加速引擎，关掉启动器不会常驻后台。',
+        '加速引擎用开源项目 PAVIS（上游 Pavise，GPL-3.0）重做了配色与窗口外观，和启动器观感统一；调度逻辑原样保留，没动功能。',
+        '内置版不再写注册表、不注册开机自启、不连上游检查更新，避免自己的界面被官方原版覆盖回去。',
+        '安装器改成固定安装位置、不再显示版本号后缀；安装完成后会在「设置 → 应用」里正常登记，可以直接卸载。'
+      ]
+    },
+    {
+      ver: '1.2.2', date: '2026-12-02',
+      items: [
+        '修好了一直查不到更新的问题：之前客户端去问的是一个已经冻结的旧站，那个站里的版本永远停在 1.2.0，所以每次检查都得到「已是最新」的结论。现在检查更新、下载安装包、插件市场、问题反馈全部指向同一个正式站点。',
+        '安装包更新源与共享码统一，避免再次出现「平台显示新版本、客户端说没更新」这种对不上的情况。'
+      ]
+    },
+
+    {
+      ver: '1.2.1', date: '2026-12-01',
+      items: [
+        '安装包和更新包统一走 SHA-256：从云端拉下来的文件都要先算一遍 SHA-256，对不上直接删掉重下，校验值缺失就拒绝安装，不留「先装再说」的口子。',
+        '设置页原来那项「SHA-1 校验」改名成「资源指纹校验」，并写清楚它只管游戏资源——Minecraft 官方索引只提供 SHA-1，这条链路换成 SHA-256 会让资源下载全部校验失败，所以它必须保持 SHA-1。',
+        '更新过程的提示会写明校验算法，不再只说「正在校验」。'
+      ]
+    },
+    {
+      ver: '1.2.0', date: '2026-11-29',
+      items: [
+        '修复点「立即更新」后报 401、提示安装密钥无效的问题：下载安装程序时要单独申请属于安装包的下载令牌，之前借用启动器本体的令牌，会被服务端判成「令牌与软件不匹配」。',
+        '更新窗口改成先显示再初始化，点更新马上能看到进度圆环，不再出现「什么都没发生」的空档。',
+        '安装器和卸载器重新设计：底色纯色跟随系统深浅色，窗口用连续曲率圆角，标题栏带液态玻璃，顶部加了一层亮面分区，完成页的三个选项改成圆润的卡片行。',
+        '卸载现在真的清干净了：点完卸载整个安装目录会自动移除，不再留下空文件夹和残留 dll；静默卸载 XCL-Uninstall.exe /S 走同一条清理路径。覆盖升级不会再卡在「正在卸载旧版本」那一步，游戏、整合包和账号配置都保留。',
+        '官网每次发布新版本会自动清掉旧版本的安装包，不再堆积历史文件。'
+      ]
+    },
     {
       ver: '1.1.10', date: '2026-11-28',
       items: [
@@ -7946,7 +7980,7 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
              '</div></div>';
 
     } else if (state === 'verifying'){
-      html = updBox('', UPD_ICO.spin, '正在校验安装包完整性…') +
+      html = updBox('', UPD_ICO.spin, '正在校验安装包完整性（SHA-256）…') +
              '<p class="upd-p">校验通过后启动器会自动重启并完成安装，请不要关闭窗口。</p></div>';
 
     } else if (state === 'ready'){
@@ -8719,8 +8753,8 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
   window.XCLRoomPass = ROOMPW;
 
   /* ================= 联机（对接线上联机上线 API） ================= */
-  const MP_BASE  = 'https://2126314532210794496.app.workbuddy.host';
-  const MP_SHARE = 'SEJTXDBODY';
+  const MP_BASE  = 'https://softhub-rj.app.workbuddy.host';
+  const MP_SHARE = 'EVBZ4EXBZK';
   const mp = { online:false, sessionId:'', service:null, room:null, transport:'direct',
                heartbeatTimer:null };
 
@@ -9308,7 +9342,7 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
      —— 侧栏「通知」页 / 全屏通知 / 横幅通知 / 未读红点
      —— 一切网络失败静默降级为「无通知」，控制台不抛未捕获异常
      ========================================================================== */
-  const NT_VERSION = '1.1.10';
+  const NT_VERSION = '1.2.3';
   const NT_SVG_BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.6a6 6 0 1 0-12 0c0 5.2-2 6.6-2 6.6h16s-2-1.4-2-6.6Z"/><path d="M13.7 19a2 2 0 0 1-3.4 0"/></svg>';
   const NT_SVG_INFO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 10.7v5.9M12 7.5v.1"/></svg>';
   const NT_SVG_UP   = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19.2V6.6"/><path d="m7.2 11.4 4.8-4.8 4.8 4.8"/></svg>';

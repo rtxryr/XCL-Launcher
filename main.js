@@ -9,6 +9,17 @@
  * 安全基线：contextIsolation 开、nodeIntegration 关、不加载任何远程页面。
  */
 
+// ---------------------------------------------------------------------------
+// 卸载界面分支（--uninstall-ui）
+//   必须放在所有 require 之前：这条路径不能碰 updater / 主窗口 / 单实例锁，
+//   也不该加载主程序的业务模块。uninstall-ui.js 自带注册表读取、原生卸载器调用
+//   和窗口，跑完自己 app.exit / app.quit，本文件后续一行都不会执行。
+// ---------------------------------------------------------------------------
+if (process.argv.some((a) => String(a).toLowerCase() === '--uninstall-ui')) {
+  require('./uninstall-ui.js').run(process.argv.slice(1));
+  return; // CommonJS 顶层 return，直接结束本模块
+}
+
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -27,7 +38,7 @@ const superx = require('./core/launch/superx.js');
 const betaReport = require('./core/system/beta.js');
 // 内存优化：常驻轻量监控 + 空闲后台进程清理（只列候选，清理由用户确认）
 const memopt = require('./core/system/memopt.js');
-// 游戏加速：按需下载第三方开源调度器 Pavise（GPL-3.0），独立进程运行，不打包进安装包
+// 游戏加速：内置开源调度器 PAVIS（GPL-3.0，改配色后随包分发），独立进程运行
 const pavise = require('./core/system/pavise.js');
 
 // 应用名统一成 X Craft Launcher：
@@ -1522,9 +1533,8 @@ async function initBackend() {
 // ---------------------------------------------------------------------------
 // 游戏加速 IPC（pavise:status / install / launch / stop）
 //
-// 只做转发与错误收敛：真正下载 / 提权 / 结束进程都在 core/system/pavise.js。
-// 下载进度沿 fmbridge:event:pavise:progress 推给渲染进程（与其它事件同一前缀，
-// preload 的 on() 无需改动即可订阅）；同时保留一条裸通道名 pavise:progress。
+// 只做转发与错误收敛：真正拉起 / 结束进程都在 core/system/pavise.js。
+// 内置版已无下载步骤，但保留进度事件通道以兼容旧界面；同时保留裸通道名 pavise:progress。
 // 返回统一为 { ok, data?, error?, code? }，绝不把异常冒到渲染层。
 // ---------------------------------------------------------------------------
 function emitPaviseProgress(info) {
@@ -2101,6 +2111,47 @@ function openExternalSafe(url) {
 }
 
 // ---------------------------------------------------------------------------
+// 「设置 → 应用」登记自愈
+//
+// 应用内更新只替换文件，不会重跑 NSIS 的注册表步骤，DisplayVersion 会一直停在
+// 首次安装的版本（实测停在 1.2.0），用户就会以为系统里装的是旧版。
+// 这里每次启动 6 秒后在后台对齐一次，失败静默，不影响启动速度。
+// ---------------------------------------------------------------------------
+function scheduleUninstallSync() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  setTimeout(() => {
+    try {
+      const dir = path.dirname(process.execPath);
+      const script = [
+        "$ErrorActionPreference='SilentlyContinue'",
+        "$r='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'",
+        '$hit=$null; $p=$null',
+        'foreach($k in Get-ChildItem $r){ $q=Get-ItemProperty $k.PSPath; ' +
+          "if($q.DisplayName -eq 'X Craft Launcher'){ $hit=$k.PSPath; $p=$q; break } }",
+        'if(-not $hit){ exit 0 }',
+        'if($p.DisplayVersion -ne $env:XCL_VER){ Set-ItemProperty $hit -Name DisplayVersion -Value $env:XCL_VER }',
+        'if(-not $p.InstallLocation){ Set-ItemProperty $hit -Name InstallLocation -Value $env:XCL_DIR }',
+        'Set-ItemProperty $hit -Name DisplayIcon -Value ($env:XCL_EXE + ",0")',
+      ].join('; ');
+      require('child_process').execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script],
+        {
+          windowsHide: true,
+          timeout: 20000,
+          env: Object.assign({}, process.env, {
+            XCL_VER: app.getVersion(),
+            XCL_DIR: dir,
+            XCL_EXE: process.execPath,
+          }),
+        },
+        () => { /* 静默，失败就算了 */ }
+      );
+    } catch (e) { /* 环境异常不影响启动 */ }
+  }, 6000);
+}
+
+// ---------------------------------------------------------------------------
 // 单实例
 // ---------------------------------------------------------------------------
 const gotLock = app.requestSingleInstanceLock();
@@ -2125,6 +2176,7 @@ if (!gotLock) {
     // 诊断包单例：必须在 whenReady 之后（此时才能取到 userData 路径）
     initDiag();
     createWindow();
+    scheduleUninstallSync();
 
     // 自动更新服务：启动后 8~12 秒静默检查一次（资源不足会被门控跳过）
     updateService.init({
@@ -2167,11 +2219,17 @@ async function cleanup() {
   //  想保留游戏请在关闭确认框里选「最小化启动器」。）
   try {
     if (GAME.proc && typeof GAME.proc.kill === 'function') {
-      // stoppedByUser 已在函数开头置位：这是清理，不是崩溃
+      /* stoppedByUser 已在函数开头置位：这是清理，不是崩溃 */
       GAME.proc.kill();
     }
   } catch (err) {
     logError('killGame', err);
+  }
+  // 内置加速引擎是脱离父进程拉起的，必须显式收掉，否则关掉启动器它还留在后台改优先级
+  try {
+    await pavise.stop();
+  } catch (err) {
+    logError('pavise.stop', err);
   }
   try {
     if (bridge && typeof bridge.dispose === 'function') {

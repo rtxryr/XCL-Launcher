@@ -87,8 +87,59 @@ if (fs.existsSync(defaultUnpacked)) {
   log(`输出目录干净：${DEFAULT_OUT}`);
 }
 
-// ---- 4) 拉起 electron-builder（带 cpSync 补丁） ----
+// ---- 3.5) 编译卸载入口的两个 NSIS 壳（只有 nsis 目标需要） ----
 //
+// build/installer.nsh 的 customInstall 会用 File 把这两个 exe 塞进安装包，
+// 它们不存在的话 makensis 直接报 "File: ... not found"。所以在这里先编。
+// 用 electron-builder 自己缓存里的 makensis（版本和后面打包用的是同一个）。
+function findMakensis() {
+  const cache = path.join(process.env.LOCALAPPDATA || "", "electron-builder", "Cache");
+  if (!fs.existsSync(cache)) return null;
+  const found = [];
+  for (const d of fs.readdirSync(cache)) {
+    if (!/^nsis-/i.test(d)) continue;
+    const base = path.join(cache, d);
+    if (!fs.statSync(base).isDirectory()) continue;
+    for (const sub of fs.readdirSync(base)) {
+      const p = path.join(base, sub, "makensis.exe");
+      if (fs.existsSync(p)) found.push(p);
+    }
+  }
+  return found.length ? found.sort()[found.length - 1] : null;
+}
+
+function buildStubs() {
+  const dir = path.join(APP_DIR, "build", "uninstaller-stub");
+  const makensis = findMakensis();
+  if (!makensis) {
+    log("✗ 找不到 makensis（electron-builder 的 NSIS 缓存是空的）");
+    log("  先跑一次 nsis 打包让它把 NSIS 下下来，或手动装 NSIS 3.x 再加进 PATH");
+    process.exit(1);
+  }
+  log(`编译卸载壳：${path.basename(makensis)}`);
+  for (const nsi of ["XCL-Uninstall.nsi", "XCL-WaitAndClean.nsi"]) {
+    const r = spawnSync(makensis, ["-INPUTCHARSET", "UTF8", nsi], {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    if (r.status !== 0) {
+      log(`✗ 编译 ${nsi} 失败`);
+      if (r.stdout) console.log(r.stdout);
+      if (r.stderr) console.log(r.stderr);
+      process.exit(1);
+    }
+  }
+  for (const exe of ["XCL-Uninstall.exe", "XCL-WaitAndClean.exe"]) {
+    const p = path.join(dir, exe);
+    const kb = fs.existsSync(p) ? (fs.statSync(p).size / 1024).toFixed(1) : "缺失";
+    log(`  ${exe}  ${kb} KB`);
+  }
+}
+
+if (cliArgs.some((a) => String(a).toLowerCase().includes("nsis"))) buildStubs();
+
+// ---- 4) 拉起 electron-builder（带 cpSync 补丁） ----
 // 【2026-11-03 补充】electron-builder 在 packaging 阶段会联网拉 Electron 发行包，
 // 本机 Node 不认这条证书链，报 "unable to verify the first certificate"（中间证书
 // 缺失，常见于代理/证书拦截环境）。Node 22+ 支持 --use-system-ca，改为信任 Windows

@@ -46,10 +46,13 @@ const installer = require('./update-installer.js');
 // 常量与小工具
 // ---------------------------------------------------------------------------
 const APP_SLUG = 'xcraft-launcher';
-const DEFAULT_FEED = 'https://2126314532210794496.app.workbuddy.host';
+// 更新源必须是「真正发布安装包的那个站」。
+// 旧的 2126314532210794496 + SEJTXDBODY 已冻结（无分片上传、后台不可登录），
+// 它里面的 xcraft-launcher 永远停在 1.2.0，导致客户端永远认为「已是最新」。
+const DEFAULT_FEED = 'https://softhub-rj.app.workbuddy.host';
 const DEFAULT_INSTALL_KEY = 'XCL-4XX2-2026-INSTALL';
-/** 网关要求所有请求都带 sharecode，否则直接 4xx。 */
-const SHARECODE = 'SEJTXDBODY';
+/** 网关要求所有请求都带 sharecode，否则直接 4xx；必须与 DEFAULT_FEED 属于同一个站点。 */
+const SHARECODE = 'EVBZ4EXBZK';
 
 /** 更新包解压后重新启动的可执行文件名（相对安装目录）。 */
 const RELAUNCH_EXE = 'X Craft Launcher.exe';
@@ -336,10 +339,15 @@ async function getJson(url, opts) {
   }
 }
 
-/** 用安装密钥换下载令牌。 */
-async function fetchToken() {
+/**
+ * 用安装密钥换下载令牌。
+ * 令牌是和「软件条目」绑定的：本体（xcraft-launcher）换来的令牌不能拿去下载
+ * 安装程序（xcraft-launcher-setup）。所以这里必须按要下载的目标 slug 换。
+ */
+async function fetchToken(appSlug) {
   const { installKey } = readConfig();
-  const body = JSON.stringify({ app: APP_SLUG, key: installKey });
+  const target = appSlug || APP_SLUG;
+  const body = JSON.stringify({ app: target, key: installKey });
   const j = await getJson(buildUrl('/api/v1/app/verify-key'), {
     method: 'POST',
     headers: {
@@ -357,7 +365,7 @@ async function fetchToken() {
 // ---------------------------------------------------------------------------
 // 下载（边下边写 + 限流进度 + 可取消）
 // ---------------------------------------------------------------------------
-function startDownload(url, destFile, expectedTotal) {
+function startDownload(url, destFile, expectedTotal, headers) {
   const job = {
     canceled: false,
     req: null,
@@ -390,7 +398,7 @@ function startDownload(url, destFile, expectedTotal) {
       else resolve(val);
     };
 
-    openResponse(url, { timeoutMs: CONNECT_TIMEOUT })
+    openResponse(url, { timeoutMs: CONNECT_TIMEOUT, headers: headers || undefined })
       .then((r) => {
         job.req = r.req;
         job.res = r.res;
@@ -403,10 +411,28 @@ function startDownload(url, destFile, expectedTotal) {
           return;
         }
         if (r.code !== 200) {
-          r.res.resume();
           if (r.code === 401 || r.code === 403) {
-            return finish(new Error('下载被拒绝：安装密钥无效或已过期（HTTP ' + r.code + '）'));
+            // 服务端会给出具体原因（令牌过期 / 软件不匹配），透出来才能定位，不要一律说成密钥无效
+            readAll(r.res, 4096).then(
+              (text) => {
+                let detail = '';
+                try {
+                  const j = JSON.parse(text);
+                  detail = (j && (j.error || j.message)) || '';
+                } catch {
+                  /* 不是 JSON，忽略 */
+                }
+                finish(
+                  new Error(
+                    '下载被拒绝（HTTP ' + r.code + '）' + (detail ? '：' + detail : '：安装密钥无效或已过期'),
+                  ),
+                );
+              },
+              () => finish(new Error('下载被拒绝：安装密钥无效或已过期（HTTP ' + r.code + '）')),
+            );
+            return;
           }
+          r.res.resume();
           if (r.code === 404) return finish(new Error('更新包不存在（HTTP 404），请联系发布者'));
           return finish(new Error('更新包下载失败（HTTP ' + r.code + '）'));
         }
@@ -678,9 +704,9 @@ async function runInstallerUpdate(version) {
   const setupFile = path.join(dir, 'XCL-Setup-' + version + '.exe');
 
   // 1) 换令牌 + 下载安装程序（支持断点续传，与主包同一个下载器）
-  const token = await fetchToken();
-  const url = buildUrl('/api/v1/app/package', { app: installer.SETUP_SLUG, token });
-  const job = startDownload(url, setupFile, info.size || 0);
+  const token = await fetchToken(installer.SETUP_SLUG);
+  const pkgUrl = buildUrl('/api/v1/app/package', { app: installer.SETUP_SLUG, token });
+  let job = startDownload(pkgUrl, setupFile, info.size || 0);
   download = job;
 
   let result;
@@ -688,7 +714,28 @@ async function runInstallerUpdate(version) {
     result = await job.promise;
   } catch (e) {
     if (job.canceled) return;
-    throw e;
+    // 令牌鉴权失败（老版本服务端会把「本体签发的令牌」判为不匹配）：改用安装密钥直接下载。
+    // 服务端 /package 支持 X-Install-Key 头，这条通道不依赖令牌，可作为兜底。
+    if (/HTTP 40[13]/.test(msgOf(e))) {
+      const { installKey } = readConfig();
+      if (!installKey) throw e;
+      try {
+        fs.unlinkSync(setupFile);
+      } catch {
+        /* 忽略 */
+      }
+      const retryUrl = buildUrl('/api/v1/app/package', { app: installer.SETUP_SLUG });
+      job = startDownload(retryUrl, setupFile, info.size || 0, { 'X-Install-Key': installKey });
+      download = job;
+      try {
+        result = await job.promise;
+      } catch (e2) {
+        if (job.canceled) return;
+        throw e2;
+      }
+    } else {
+      throw e;
+    }
   }
   if (job.canceled) return;
   download = null;

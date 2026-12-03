@@ -1,0 +1,44 @@
+XCL-GameBoost.exe — X Craft Launcher 内置游戏加速组件
+==========================================================
+
+来源
+----
+本组件基于开源项目 Pavise-Game（作者 bdth / dulaiduwang003）修改而来：
+  https://github.com/dulaiduwang003/Pavise-Game
+许可证：GNU General Public License v3.0（见同目录 LICENSE 与 NOTICE）。
+
+上游版本
+--------
+Pavise 3.3.2.0（分支 pavise3x）。
+
+XCL 所做的修改（相对上游 GPL-3.0 源码）
+---------------------------------------
+1. 配色主题：主色改为 XCL 绿（#6FE08A / #2FBF62），背景/面板/描边/文字色整体调成深绿灰调。
+2. 圆角：界面圆角 token 由原值调整为 14。
+3. 窗口标题：改为 “X Craft Launcher · 游戏加速”。
+4. 程序集身份：Product / Company / Title 改为 X Craft Launcher 相关名称，版本号保持 3.3.2.0 不变。
+5. 关闭自更新：不再联网检查更新、不再下载/覆盖自身，避免被官方原版替换。
+6. 设置存储：由 HKCU 注册表（Software\PaviseAuto）改为
+   %LOCALAPPDATA%\XCL-GameBoost\settings.json；读写失败静默回退默认值，不抛异常。
+7. 去除系统写入：不再创建/删除 Windows 计划任务（schtasks）做开机自启，
+   不再写注册表 Run 键或启动标记；设置页的“开机自启动”开关固定为停用。
+8. 权限清单：requestedExecutionLevel 由 requireAdministrator 改为 asInvoker，
+   以普通用户权限启动即可显示界面（不再弹 UAC）。
+
+未改动的部分
+------------
+核心调度、电源计划、进程/线程调度、GPU 与后台治理等加速逻辑保持上游实现不变。
+需要管理员权限的系统级动作（如写 HKLM 电源/调度键、内存清理等）在无提权时
+会按上游既有的“非管理员”分支降级或提示不可用。
+
+完整源码获取
+------------
+上游完整源码：https://github.com/dulaiduwang003/Pavise-Game
+XCL 修改后的源码：随 X Craft Launcher 项目一同分发（_pavis/Pavise-Game-pavise3x），
+包含上述全部修改，可直接用 build.cmd -b prod <输出> --il-only 重新构建。
+
+GPL-3.0 合规说明
+----------------
+本程序为自由软件，依据 GNU GPL v3.0 发布，不提供任何担保。
+你可以依据许可证条款重新分发和/或修改本程序；
+完整许可证文本见同目录 LICENSE。

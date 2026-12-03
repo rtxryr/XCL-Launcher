@@ -15,7 +15,7 @@
   var CSS_ID   = 'patch-70-style';
   var PAGE_ID  = 'page-feedback';
   var PAGE_KEY = 'feedback';
-  var SITE_URL = 'https://2126314532210794496.app.workbuddy.host/xcl/?sharecode=SEJTXDBODY#changelog';
+  var SITE_URL = 'https://softhub-rj.app.workbuddy.host/xcl/?sharecode=EVBZ4EXBZK#changelog';
   var MAX_NOTE = 500;
   var TIP_IDLE = '把诊断包里的 summary.txt 一起发过去更快';
   var TIP_COPIED = '已复制，粘贴过去就行';

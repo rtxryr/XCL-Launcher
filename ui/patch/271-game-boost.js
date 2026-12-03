@@ -1,13 +1,13 @@
 /* ------------------------------------------------------------------
- * patch/271-game-boost.js — 设置页「游戏加速」卡（内置第三方开源组件 Pavise）
+ * patch/271-game-boost.js — 性能页「游戏加速」卡（内置开源组件 PAVIS）
  *
- * 功能：把独立进程运行的 Pavise 调度器接进启动器，但不复刻它的原生界面：
- *   未安装 → 「下载并安装」（首次先弹说明：来源 / 作者 / 许可证 / 需要管理员权限）
- *   已安装 → 「启动加速」（走系统 UAC）/ 「停止加速」
+ * 功能：把内置的 PAVIS 调度器接进启动器，不复刻它的原生界面：
+ *   未启用 → 「启用加速」（首次弹一次说明：来源 / 作者 / 许可证）
+ *   已启用 → 「启动加速」/「停止加速」；进入性能板块时自动拉起一次
  *
  * 合规约定（不要在后续改动里破坏）：
- *   - 二进制不随启动器分发，只提供官方 GitHub Release 的下载链接；
- *   - 卡片底部注明 Pavise 的作者、仓库、许可证，不宣称是启动器自有功能；
+ *   - 二进制随安装包分发（resources/pavis/XCL-GameBoost.exe），不联网下载；
+ *   - 卡片底部注明上游项目、作者、许可证，不宣称是启动器自研功能；
  *   - 所有图标为内联 SVG，不使用 emoji；颜色全部走 CSS 变量，跟随深浅主题。
  * ------------------------------------------------------------------ */
 (function () {
@@ -25,9 +25,10 @@
   var REPO = 'github.com/dulaiduwang003/Pavise-Game';
 
   var state = {
-    busy: false,        /* 安装中 */
+    busy: false,        /* 启用中 */
     loading: false,
     status: null,
+    autoDone: false,    /* 本次会话是否已经自动拉起过 */
     elevatedStop: false /* 普通结束被拒后，下一次点击用提权结束 */
   };
 
@@ -202,7 +203,7 @@
       '  <div class="m271-msg" id="m271Msg"></div>',
       '  <div class="m271-fine">',
       '    <span class="m271-warn">Windows 10 2004 及以上；部分安全软件可能拦截。</span>',
-      '    <span>游戏加速由 Pavise（' + esc(REPO) + '，GPL-3.0，作者 bdth）提供，独立进程运行。</span>',
+      '    <span>加速引擎为开源项目 PAVIS（' + esc(REPO) + '，GPL-3.0，作者 bdth），已随启动器内置分发。</span>',
       '  </div>',
       '</div>'
     ].join('');
@@ -221,21 +222,20 @@
       mask.id = MODAL_ID;
       mask.innerHTML = [
         '<div class="m271-modal" role="dialog" aria-modal="true" aria-labelledby="m271MTitle">',
-        '  <h3 id="m271MTitle">' + SVG_BOLT + '下载游戏加速组件</h3>',
-        '  <p>游戏加速由第三方开源项目 <b>Pavise</b> 提供，它作为一个独立进程运行，不是启动器自带的功能。' +
-        '点击「同意并下载」后，启动器会从官方 GitHub Release 下载 <b>Pavise.exe</b> 到本机用户目录，' +
-        '不会安装到系统目录，也不会随启动器一起分发。</p>',
+        '  <h3 id="m271MTitle">' + SVG_BOLT + '启用内置游戏加速</h3>',
+        '  <p>游戏加速由开源项目 <b>PAVIS</b>（上游 Pavise）提供，已经随启动器一起安装好，' +
+        '不需要再单独下载。启用后它会以独立进程运行，只在需要时启动，退出加速即停止。</p>',
         '  <dl>',
-        '    <dt>来源</dt><dd>' + esc(REPO) + '（GitHub 官方 Release）</dd>',
+        '    <dt>来源</dt><dd>' + esc(REPO) + '（内置分发）</dd>',
         '    <dt>作者</dt><dd>bdth</dd>',
         '    <dt>许可证</dt><dd>GPL-3.0</dd>',
-        '    <dt>权限</dt><dd>运行时需要管理员权限（会弹出 Windows 的 UAC 授权框）</dd>',
+        '    <dt>权限</dt><dd>默认以当前用户权限运行，不写注册表、不开机自启</dd>',
         '  </dl>',
-        '  <div class="m271-note">下载后会校验文件大小与官方 SHA-256；调整只作用于游戏进程，' +
-        '退出加速后自动还原。部分安全软件可能拦截该程序，请自行判断是否放行。</div>',
+        '  <div class="m271-note">XCL 只调整了它的配色与设置存放位置以统一观感，调度逻辑保持原样；' +
+        '调整只作用于游戏进程，退出加速后自动还原。部分安全软件可能拦截该程序，请自行判断是否放行。</div>',
         '  <div class="m271-mft">',
-        '    <button type="button" data-act="cancel">暂不下载</button>',
-        '    <button type="button" class="m271-go" data-act="ok">同意并下载</button>',
+        '    <button type="button" data-act="cancel">暂不启用</button>',
+        '    <button type="button" class="m271-go" data-act="ok">同意并启用</button>',
         '  </div>',
         '</div>'
       ].join('');
@@ -297,11 +297,11 @@
 
     if (state.busy) {
       main.disabled = true;
-      main.textContent = '正在下载…';
+      main.textContent = '正在启用…';
       main.className = 'm271-btn m271-primary';
     } else if (!installed) {
       main.disabled = false;
-      main.textContent = '下载并安装';
+      main.textContent = '启用加速';
       main.className = 'm271-btn m271-primary';
     } else if (running) {
       main.disabled = false;
@@ -318,10 +318,10 @@
         sub.textContent = '运行中' + (st.pids && st.pids.length ? ' · PID ' + st.pids.join(', ') : '') +
           (st.version ? ' · v' + st.version : '');
       } else if (installed) {
-        sub.textContent = '已安装' + (st.version && st.version !== '未知' ? ' v' + st.version : '') +
-          ' · 独立进程运行，需要管理员权限';
+        sub.textContent = '已内置' + (st.version && st.version !== '未知' ? ' v' + st.version : '') +
+          ' · 独立进程运行，仅在启用时启动';
       } else {
-        sub.textContent = '尚未安装 · 首次使用需联网从官方 Release 下载';
+        sub.textContent = '组件缺失 · 可能安装包不完整，建议重新运行安装程序修复';
       }
     }
 
@@ -367,7 +367,7 @@
       if (!ok) return;
       state.busy = true;
       state.elevatedStop = false;
-      setMsg('正在准备下载…');
+      setMsg('正在启用内置加速引擎…');
       setProgress(0);
       render();
 
@@ -376,30 +376,30 @@
         setProgress(null);
         if (!r || !r.ok) {
           var code = (r && r.code) || '';
-          var msg = (r && r.error) || '下载失败，请检查网络后重试';
-          if (code === 'verify') msg = '下载的文件校验未通过，已删除，请重新下载';
+          var msg = (r && r.error) || '启用失败，请重新运行安装程序';
+          if (code === 'not-bundled') msg = '安装包里没找到内置加速组件，请重新运行安装程序修复';
           setMsg(msg, 'bad');
           render();
           return;
         }
         state.status = r.data || {};
         state.status.running = !!state.status.running;
-        setMsg('已安装' + (state.status.version ? ' v' + state.status.version : '') +
-          '，点「启动加速」开始（会弹出管理员授权）', 'ok');
+        setMsg('加速引擎已就绪' + (state.status.version ? ' v' + state.status.version : '') +
+          '，点「启动加速」开始', 'ok');
         render();
       });
     });
   }
 
   function doLaunch() {
-    setMsg('正在请求管理员权限，请在系统弹窗里选择「是」…');
+    setMsg('正在启动加速引擎…');
     bridge('pavise:launch', {}).then(function (r) {
       if (!r || !r.ok) {
         var code = (r && r.code) || '';
-        if (code === 'elevation-denied') {
-          setMsg('已取消管理员授权，加速没有启动。它需要管理员权限才能调整游戏进程。', 'bad');
-        } else if (code === 'not-installed') {
-          setMsg('还没有安装 Pavise，请先点「下载并安装」。', 'bad');
+        if (code === 'elevation-denied' || code === 'uac-denied') {
+          setMsg('系统要求管理员权限，但你取消了授权，加速没有启动。', 'bad');
+        } else if (code === 'not-bundled' || code === 'not-installed') {
+          setMsg('安装包里没找到内置加速组件，请重新运行安装程序修复。', 'bad');
         } else {
           setMsg((r && r.error) || '启动失败，请稍后重试', 'bad');
         }
@@ -414,7 +414,7 @@
 
   function doStop() {
     var elevated = state.elevatedStop;
-    setMsg(elevated ? '正在请求管理员权限以结束加速进程…' : '正在停止加速…');
+    setMsg(elevated ? '正在请求管理员权限以结束加速进程…' : '正在结束加速进程…');
     bridge('pavise:stop', { elevated: elevated }).then(function (r) {
       if (!r || !r.ok) {
         var code = (r && r.code) || '';
@@ -428,7 +428,7 @@
           setMsg('已取消管理员授权，加速进程仍在运行。', 'bad');
           return refresh();
         }
-        setMsg((r && r.error) || '停止失败，请在任务管理器里结束 Pavise.exe', 'bad');
+        setMsg((r && r.error) || '停止失败，请在任务管理器里结束 XCL-GameBoost.exe', 'bad');
         return refresh();
       }
       state.elevatedStop = false;
@@ -505,14 +505,57 @@
     return true;
   }
 
-  var lastVisible = false;
+  /* 进入性能板块时自动拉起一次（打开启动器本身不预热，符合「只有切到这个板块才启动」） */
+  function autoLaunchOnEnter() {
+    if (state.autoDone || !bridgeReady() || state.busy) return;
+    state.autoDone = true;
+    bridge('pavise:status', {}).then(function (r) {
+      if (!r || !r.ok) return;
+      var st = r.data || {};
+      state.status = st;
+      if (!st.installed || st.running) { render(); return; }
+      setMsg('正在启动加速引擎…');
+      render();
+      bridge('pavise:launch', {}).then(function (r2) {
+        if (!r2 || !r2.ok) {
+          var code = (r2 && r2.code) || '';
+          if (code === 'elevation-denied' || code === 'uac-denied') {
+            setMsg('系统要求管理员权限，但你取消了授权，加速没有启动。', 'bad');
+          } else {
+            setMsg((r2 && r2.error) || '启动失败，可点「启动加速」重试', 'bad');
+          }
+          return refresh();
+        }
+        state.status = Object.assign({}, state.status, { installed: true, running: true });
+        setMsg('加速已开启。游戏启动后会自动调整它的 CPU 亲和性与后台优先级，退出加速即还原。', 'ok');
+        render();
+        setTimeout(refresh, 1500);
+      });
+    });
+  }
+
+  var lastVisible = null;
+  /* 1 秒一次只做「是否切到了性能板块」的轻判断（读 offsetParent，开销可忽略），
+     真正的状态对表仍走 12 秒的低频 refresh，避免后台空转 PowerShell。 */
+  function watch() {
+    var host = pane();
+    if (!host) return;
+    var visible = !doc.hidden && host.offsetParent !== null;
+    if (lastVisible === null) {
+      lastVisible = visible; /* 首次只记录初始状态：启动器一开就停在这里时不算切换进来 */
+      return;
+    }
+    if (visible && !lastVisible) {
+      refresh();
+      autoLaunchOnEnter();
+    }
+    lastVisible = visible;
+  }
+
   function tick() {
     var host = pane();
     if (!host) return;
     var visible = !doc.hidden && host.offsetParent !== null;
-    if (visible && !lastVisible) refresh();
-    lastVisible = visible;
-    /* 只在可见且空闲时低频对表，避免后台空转 PowerShell */
     if (visible && !state.busy && !state.loading) refresh();
   }
 
@@ -525,6 +568,7 @@
   setTimeout(mount, 3200);
   setTimeout(mount, 6000);
   subscribe();
+  setInterval(watch, 1000);
   setInterval(tick, 12000);
   doc.addEventListener('visibilitychange', function () {
     if (!doc.hidden) refresh();

@@ -23,8 +23,8 @@
   var root = doc.documentElement;
 
   var API_VERSION = '1';
-  var CLOUD_BASE = 'https://2126314532210794496.app.workbuddy.host/.cloud/database/rest/plugin_market';
-  var CLOUD_HOST = '2126314532210794496.app.workbuddy.host';
+  var CLOUD_BASE = 'https://softhub-rj.app.workbuddy.host/.cloud/database/rest/plugin_market';
+  var CLOUD_HOST = 'softhub-rj.app.workbuddy.host';
   var CLOUD_KEY = 'wbpk_m3H8P0JRrAtpfNkAwuwWsE_Z6d1ztYUzsxNr7f6yE51dzosWEMly5qr';
 
   var STATE_KEY = 'mc.plugins.state';

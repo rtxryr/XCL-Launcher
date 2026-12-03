@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X Craft Launcher · 卸载</title>
+<script src="./bridge.js"></script>
+<script>
+  /* 首帧就定主题，避免浅色闪一下再变深 */
+  try {
+    document.documentElement.dataset.theme =
+      window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  } catch (e) { /* 老内核忽略 */ }
+</script>
+<style>
+  :root {
+    --r: 30px;
+
+    /* 卡片底：浅蓝 + 半透明（浅色系统） */
+    --card-1: rgba(252, 254, 255, .90);
+    --card-2: rgba(233, 242, 253, .88);
+    --card-3: rgba(221, 234, 250, .90);
+    --edge: rgba(255, 255, 255, .72);
+    --sheen: rgba(255, 255, 255, .86);
+
+    --fg: #0f2033;
+    --fg-2: #33495e;
+    --dim: #677f96;
+    --dim-2: #93a8bd;
+    --line: rgba(20, 45, 75, .08);
+    --track: rgba(20, 45, 75, .085);
+
+    --ghost: rgba(15, 32, 51, .05);
+    --ghost-h: rgba(15, 32, 51, .095);
+    --ghost-line: rgba(15, 32, 51, .05);
+
+    --acc: #2f6fe4;
+    --acc-2: #5b9bfa;
+    --acc-3: #1f55bd;
+    --acc-soft: rgba(47, 111, 228, .12);
+    --acc-glow: rgba(47, 111, 228, .28);
+
+    --danger: #cf4437;
+    --danger-soft: rgba(207, 68, 55, .18);
+  }
+
+  /* 深色系统：深蓝卡片 + 浅字 */
+  [data-theme="dark"] {
+    --card-1: rgba(32, 46, 64, .88);
+    --card-2: rgba(20, 30, 44, .86);
+    --card-3: rgba(14, 22, 34, .90);
+    --edge: rgba(255, 255, 255, .10);
+    --sheen: rgba(255, 255, 255, .055);
+
+    --fg: #eaf2fb;
+    --fg-2: #c3d2e2;
+    --dim: #8fa1b5;
+    --dim-2: #70839a;
+    --line: rgba(255, 255, 255, .085);
+    --track: rgba(255, 255, 255, .10);
+
+    --ghost: rgba(255, 255, 255, .07);
+    --ghost-h: rgba(255, 255, 255, .13);
+    --ghost-line: rgba(255, 255, 255, .06);
+
+    --acc: #4b8cf7;
+    --acc-2: #74aaff;
+    --acc-3: #8db8ff;
+    --acc-soft: rgba(88, 148, 255, .18);
+    --acc-glow: rgba(60, 120, 240, .38);
+
+    --danger: #ff7a6b;
+    --danger-soft: rgba(255, 122, 107, .22);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: transparent;
+    overflow: hidden;
+    font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--fg);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    cursor: default;
+  }
+
+  /* 仅在浏览器预览时铺一个模拟桌面，用来检验圆角、半透明与投影 */
+  body.preview {
+    display: grid; place-items: center;
+    background:
+      radial-gradient(1200px 600px at 18% 12%, #ffffff 0%, transparent 62%),
+      radial-gradient(900px 500px at 86% 88%, #c9d8ea 0%, transparent 58%),
+      linear-gradient(160deg, #e8eef7 0%, #d3ddeb 100%);
+  }
+  [data-theme="dark"] body.preview {
+    background:
+      radial-gradient(1200px 600px at 18% 12%, #2c3444 0%, transparent 62%),
+      radial-gradient(900px 500px at 86% 88%, #151b26 0%, transparent 58%),
+      linear-gradient(160deg, #202632 0%, #12161f 100%);
+  }
+
+  .app {
+    position: relative;
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column;
+    background: linear-gradient(178deg, var(--card-1) 0%, var(--card-2) 58%, var(--card-3) 100%);
+    border-radius: var(--r);
+    corner-shape: squircle;
+    box-shadow: inset 0 0 0 1px var(--edge);
+    overflow: hidden;
+    isolation: isolate;
+  }
+
+  /* 顶部高光：模拟玻璃受光的那一线 */
+  .app::before {
+    content: "";
+    position: absolute; left: 0; right: 0; top: 0; height: 96px;
+    background: linear-gradient(180deg, var(--sheen), rgba(255,255,255,0));
+    pointer-events: none; z-index: 0;
+  }
+  .app::after {
+    content: "";
+    position: absolute; left: 40px; right: 40px; top: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--edge), transparent);
+    pointer-events: none; z-index: 2;
+  }
+
+  /* ---------- 顶栏 ---------- */
+  .bar {
+    position: relative; z-index: 3;
+    height: 58px; flex: 0 0 58px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px 0 20px;
+  }
+
+  .brand { display: flex; align-items: baseline; }
+
+  .brand b {
+    font-size: 14px; font-weight: 600; letter-spacing: .2px; color: var(--fg);
+  }
+  .brand i {
+    font-style: normal; font-size: 11.5px; color: var(--dim-2);
+    margin-left: 8px; letter-spacing: .3px;
+  }
+
+  .winctl { display: flex; gap: 1px; }
+
+  .winctl button {
+    width: 31px; height: 31px;
+    border: 0; border-radius: 11px;
+    corner-shape: squircle;
+    background: transparent; color: var(--dim);
+    display: grid; place-items: center;
+    cursor: pointer; transition: background .15s, color .15s;
+    -webkit-app-region: no-drag;
+  }
+  .winctl button:hover { background: var(--ghost); color: var(--fg); }
+  .winctl button.close:hover { background: #e5484d; color: #fff; }
+  .winctl svg { width: 12px; height: 12px; }
+
+  /* ---------- 主体 ---------- */
+  .body {
+    position: relative; z-index: 3;
+    flex: 1;
+    display: flex; align-items: center;
+    gap: 28px;
+    padding: 0 30px;
+  }
+
+  .ring-wrap {
+    position: relative;
+    width: 134px; height: 134px; flex: 0 0 134px;
+  }
+
+  .ring { width: 134px; height: 134px; transform: rotate(-90deg); display: block; }
+
+  .ring-bg { fill: none; stroke: var(--track); stroke-width: 9; }
+
+  .ring-fg {
+    fill: none; stroke: url(#gRing); stroke-width: 9;
+    stroke-linecap: round;
+    stroke-dasharray: 326.7;
+    stroke-dashoffset: 326.7;
+    opacity: .62;
+    transition: stroke-dashoffset .34s cubic-bezier(.25,.8,.35,1), opacity .3s ease;
+  }
+
+  /* 确认态：环是满的，压暗一点当徽记用，不像进度条 */
+  .st-confirm .ring-fg { stroke-dashoffset: 0; opacity: .6; }
+
+  /* 检测中：一小段弧匀速转，表示在忙但总量未知 */
+  .st-checking .ring-fg {
+    stroke-dasharray: 78 249;
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transform-origin: 67px 67px;
+    transform-box: view-box;
+    animation: ringSpin 1.15s linear infinite;
+  }
+  @keyframes ringSpin { to { transform: rotate(360deg); } }
+
+  /* 未安装：空环，只留一圈淡轨道 */
+  .st-none .ring-fg { opacity: 0; }
+  .st-none .ring-num b {
+    font-size: 22px; font-weight: 500; color: var(--dim-2);
+    letter-spacing: 0;
+  }
+
+  /* 卸载中：环满格，缓慢呼吸 */
+  .st-removing .ring-fg {
+    stroke-dashoffset: 0;
+    animation: breathe 2.8s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    0%, 100% { opacity: .68; }
+    50%      { opacity: 1; }
+  }
+
+  .ring-num {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    transition: opacity .25s ease;
+  }
+  .ring-num b {
+    font-size: 17px; font-weight: 600; letter-spacing: -.2px;
+    color: var(--fg-2);
+    font-variant-numeric: tabular-nums; line-height: 1;
+  }
+
+  /* 完成态的对勾 */
+  .ring-check {
+    position: absolute; inset: 0;
+    display: grid; place-items: center;
+    opacity: 0; transform: scale(.72);
+    transition: opacity .22s ease, transform .32s cubic-bezier(.2,1.3,.4,1);
+  }
+  .ring-check svg { width: 52px; height: 52px; }
+  .ring-check path {
+    stroke-dasharray: 40; stroke-dashoffset: 40;
+    transition: stroke-dashoffset .34s ease .12s;
+  }
+
+  /* 失败态的感叹号 */
+  .ring-alert {
+    position: absolute; inset: 0;
+    display: grid; place-items: center;
+    opacity: 0; transform: scale(.8);
+    transition: opacity .2s ease, transform .3s cubic-bezier(.2,1.3,.4,1);
+  }
+  .ring-alert svg { width: 46px; height: 46px; }
+
+  .st-done .ring-fg { stroke-dashoffset: 0; opacity: .5; }
+  .st-done .ring-num { opacity: 0; }
+  .st-done .ring-check { opacity: 1; transform: scale(1); }
+  .st-done .ring-check path { stroke-dashoffset: 0; }
+
+  .st-removing .ring-num,
+  .st-checking .ring-num { opacity: 0; }
+
+  .info { flex: 1; min-width: 0; padding-bottom: 2px; }
+
+  .stage {
+    font-size: 16.5px; font-weight: 600; letter-spacing: .2px;
+    line-height: 1.4;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    transition: color .2s;
+  }
+
+  .desc {
+    margin-top: 9px;
+    font-size: 12px; color: var(--dim);
+    line-height: 1.62;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+  .desc span { display: block; }
+
+  /* ---------- 程序位置 ---------- */
+  .loc {
+    position: relative; z-index: 3;
+    height: 28px; flex: 0 0 28px;
+    display: flex; align-items: center; gap: 6px;
+    padding: 0 28px 0 30px;
+    font-size: 11.5px;
+    transition: opacity .25s ease;
+  }
+  .st-removing .loc,
+  .st-checking .loc,
+  .st-none .loc,
+  .st-done .loc,
+  .st-error .loc { opacity: 0; }
+
+  .loc-lbl { flex: 0 0 auto; color: var(--dim-2); }
+
+  .loc-path {
+    flex: 1 1 auto; min-width: 0;
+    color: var(--fg-2);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* ---------- 底栏 ---------- */
+  .foot {
+    position: relative; z-index: 3;
+    height: 68px; flex: 0 0 68px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 28px;
+  }
+
+  .hint {
+    font-size: 11.5px; color: var(--dim-2); letter-spacing: .2px;
+    transition: opacity .25s ease;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  .acts { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+
+  .btn {
+    height: 35px; padding: 0 22px;
+    border: 0; border-radius: 14px;
+    corner-shape: squircle;
+    font-size: 12.5px; font-weight: 500; font-family: inherit;
+    cursor: pointer;
+    transition: background .15s, color .15s, box-shadow .15s, transform .1s, opacity .15s;
+  }
+  .btn:active { transform: scale(.975); }
+  .btn[disabled] { opacity: .55; pointer-events: none; }
+
+  /* 禁用时把实心蓝降成灰面，避免白字压在淡蓝上糊成一片 */
+  .btn-acc[disabled] {
+    background: var(--ghost);
+    color: var(--fg-2);
+    box-shadow: inset 0 0 0 1px var(--ghost-line);
+    opacity: .62;
+  }
+
+  .btn-ghost {
+    background: var(--ghost); color: var(--fg-2);
+    box-shadow: inset 0 0 0 1px var(--ghost-line);
+  }
+  .btn-ghost:hover { background: var(--ghost-h); }
+
+  .btn-acc {
+    background: linear-gradient(180deg, var(--acc-2) 0%, var(--acc) 100%);
+    color: #fff;
+    box-shadow: 0 4px 14px var(--acc-glow), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .btn-acc:hover { filter: brightness(1.07); }
+
+  .st-done .btn-ghost,
+  .st-error .btn-ghost { display: none; }
+
+  /* 错误态 */
+  .st-error .stage { color: var(--danger); }
+  .st-error .ring-fg { display: none; }
+  .st-error .ring-bg { stroke: var(--danger-soft); }
+  .st-error .ring-num { display: none; }
+  .st-error .ring-alert { opacity: 1; transform: scale(1); }
+
+  #gRing .st-a { stop-color: var(--acc-2); }
+  #gRing .st-b { stop-color: var(--acc); }
+  #gRing .st-c { stop-color: var(--acc); }
+  .ico-check { stroke: var(--acc); }
+  .ico-alert { stroke: var(--danger); }
+  .ico-alert .dot { fill: var(--danger); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .st-removing .ring-fg { animation: none; opacity: 1; }
+    .ring-fg, .ring-check, .ring-alert, .ring-num { transition: none; }
+  }
+
+  /* 截图/静态预览：无头环境会把过渡停在起点，截不到终态 */
+  html.still *, html.still *::before, html.still *::after { transition: none !important; }
+
+  /* 浏览器预览时固定成真实窗口尺寸，并补一层投影方便看圆角边界 */
+  body.preview .app {
+    width: 520px; height: 416px;
+    box-shadow:
+      0 32px 72px rgba(8,10,14,.46),
+      0 10px 24px rgba(8,10,14,.28),
+      inset 0 0 0 1px rgba(26,22,20,.05);
+  }
+</style>
+</head>
+<body>
+<div class="app st-checking" id="app">
+
+  <header class="bar">
+    <div class="brand">
+      <b>X Craft Launcher</b><i>卸载</i>
+    </div>
+    <div class="winctl">
+      <button id="btnMin" title="最小化" aria-label="最小化">
+        <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <path d="M2.6 6h6.8"/>
+        </svg>
+      </button>
+      <button id="btnClose" class="close" title="关闭" aria-label="关闭">
+        <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <path d="M3.1 3.1l5.8 5.8M8.9 3.1l-5.8 5.8"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="body">
+    <div class="ring-wrap">
+      <svg class="ring" viewBox="0 0 134 134" aria-hidden="true">
+        <defs>
+          <linearGradient id="gRing" x1="0.1" y1="0" x2="0.9" y2="1">
+            <stop offset="0%"   class="st-a"/>
+            <stop offset="52%"  class="st-b"/>
+            <stop offset="100%" class="st-c"/>
+          </linearGradient>
+        </defs>
+        <circle class="ring-bg" cx="67" cy="67" r="52"/>
+        <circle class="ring-fg" id="ringFg" cx="67" cy="67" r="52"/>
+      </svg>
+      <div class="ring-num"><b id="verTag">—</b></div>
+      <div class="ring-check">
+        <svg class="ico-check" viewBox="0 0 52 52" fill="none" stroke-width="5"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 27.5 22.5 36 39 18.5"/>
+        </svg>
+      </div>
+      <div class="ring-alert">
+        <svg class="ico-alert" viewBox="0 0 46 46" fill="none" stroke-width="4.2" stroke-linecap="round">
+          <path d="M23 11.5v15.5"/>
+          <circle class="dot" cx="23" cy="35" r="2.3" stroke="none"/>
+        </svg>
+      </div>
+    </div>
+
+    <div class="info">
+      <div class="stage" id="stage">正在检查安装信息…</div>
+      <div class="desc" id="desc">
+        <span>正在读取注册表。</span>
+      </div>
+    </div>
+  </main>
+
+  <div class="loc" id="loc">
+    <span class="loc-lbl">位于</span>
+    <span class="loc-path" id="dirText">—</span>
+  </div>
+
+  <footer class="foot">
+    <div class="hint" id="hint">卸载后仍可重新安装</div>
+    <div class="acts">
+      <button class="btn btn-ghost" id="btnCancel" disabled>取消</button>
+      <button class="btn btn-acc" id="btnMain" disabled>卸载</button>
+    </div>
+  </footer>
+</div>
+
+<script>
+(function () {
+  const app = document.getElementById('app');
+  const el = {
+    stage: document.getElementById('stage'),
+    desc: document.getElementById('desc'),
+    hint: document.getElementById('hint'),
+    verTag: document.getElementById('verTag'),
+    dir: document.getElementById('dirText'),
+    cancel: document.getElementById('btnCancel'),
+    main: document.getElementById('btnMain'),
+    min: document.getElementById('btnMin'),
+    close: document.getElementById('btnClose'),
+  };
+
+  /* 宿主方法按需调用，缺失时静默，方便在没有宿主的环境里预览 */
+  function call(fn, ...args) {
+    try {
+      const api = window.pywebview && window.pywebview.api;
+      if (api && typeof api[fn] === 'function') return api[fn](...args);
+    } catch (e) { /* 忽略 */ }
+    return null;
+  }
+
+  function setDir(p) {
+    if (!p) return;
+    el.dir.textContent = p;
+    el.dir.title = p;
+  }
+
+  const ALL_STATES = ['st-checking', 'st-none', 'st-confirm', 'st-removing', 'st-done', 'st-error'];
+
+  function setState(name) {
+    ALL_STATES.forEach(c => app.classList.remove(c));
+    app.classList.add('st-' + name);
+  }
+
+  function setDesc(html) {
+    el.desc.innerHTML = html;
+  }
+
+  function setButtons(opts) {
+    el.cancel.hidden = !opts.cancel;
+    el.cancel.disabled = !!opts.disabled;
+    el.main.textContent = opts.label;
+    el.main.disabled = !!opts.disabled;
+    el.main.classList.toggle('btn-acc', opts.primary !== false);
+    el.main.classList.toggle('btn-ghost', opts.primary === false);
+    el.main.onclick = opts.onclick || null;
+  }
+
+  function doUninstall() {
+    el.main.disabled = true;
+    el.cancel.disabled = true;
+    call('uninstall');
+  }
+
+  function doClose() {
+    call('close');
+  }
+
+  const UI = {
+    checking: function (d) {
+      setState('checking');
+      el.stage.textContent = '正在检查安装信息…';
+      setDesc('<span>' + (d.text || '正在读取注册表。') + '</span>');
+      el.hint.textContent = '';
+      setButtons({ label: '卸载', cancel: true, disabled: true });
+    },
+
+    notinstalled: function (d) {
+      setState('none');
+      el.verTag.textContent = '—';
+      el.stage.textContent = '未检测到已安装的程序';
+      setDesc('<span>' + (d.text || '这台电脑上没有找到 X Craft Launcher 的安装记录。') + '</span>');
+      el.hint.textContent = '';
+      setButtons({ label: '关闭', cancel: false, primary: true, onclick: doClose });
+    },
+
+    confirm: function (d) {
+      setState('confirm');
+      el.verTag.textContent = d.version ? 'v' + d.version : '—';
+      el.dir.textContent = d.dir || '—';
+      el.dir.title = d.dir || '';
+      el.stage.textContent = '卸载 X Craft Launcher';
+      const size = d.size_text || '';
+      setDesc(
+        '<span>将移除程序文件和开始菜单快捷方式。</span>' +
+        '<span>游戏存档与设置会保留。</span>' +
+        (size ? '<span>程序占用 ' + size + '。</span>' : '')
+      );
+      el.hint.textContent = '卸载后仍可重新安装';
+      setButtons({ label: '卸载', cancel: true, primary: true, onclick: doUninstall });
+    },
+
+    removing: function (d) {
+      setState('removing');
+      el.stage.textContent = '正在移除…';
+      setDesc('<span>' + (d.text || '正在清理程序文件') + '</span>');
+      el.hint.textContent = '';
+      setButtons({ label: '卸载', cancel: true, disabled: true });
+    },
+
+    done: function () {
+      setState('done');
+      el.stage.textContent = '卸载完成';
+      setDesc('<span>程序文件已移除，存档与设置保留在原处。</span>');
+      el.hint.textContent = '';
+      setButtons({ label: '关闭', cancel: false, primary: true, onclick: doClose });
+    },
+
+    error: function (d) {
+      setState('error');
+      el.stage.textContent = '卸载未完成';
+      const msg = d.message || '未知错误';
+      const hasCode = d.code !== undefined && d.code !== null && d.code !== '';
+      el.desc.textContent = msg + (hasCode ? '（退出码 ' + d.code + '）' : '');
+      el.hint.textContent = '';
+      setButtons({ label: '关闭', cancel: false, primary: true, onclick: doClose });
+    },
+  };
+
+  /* ------- 供宿主（pywebview）回调 ------- */
+  window.__xclEvent = function (msg) {
+    msg = msg || {};
+    const d = msg.data || {};
+    switch (msg.event) {
+      case 'checking':     UI.checking(d); break;
+      case 'notinstalled':
+      case 'none':         UI.notinstalled(d); break;
+      case 'confirm':      UI.confirm(d); break;
+      case 'removing':     UI.removing(d); break;
+      case 'done':         UI.done(); break;
+      case 'error':        UI.error(d); break;
+      case 'dir':          setDir(d.path); break;
+      case 'theme':
+        document.documentElement.dataset.theme = d.dark ? 'dark' : 'light';
+        break;
+    }
+  };
+
+  /* ------- 窗口按钮 ------- */
+  el.min.onclick = () => call('minimize');
+  el.close.onclick = () => call('close');
+
+  window.addEventListener('pywebviewready', function () {
+    setDir(el.dir.textContent);
+    call('boot');
+  });
+
+  /* ------- 浏览器预览 ------- */
+  /* 宿主会带 ?host=1，见到它就不进预览模式 */
+  const q = new URLSearchParams(location.search);
+  const isPreview = !q.has('host');
+  if (isPreview) {
+    document.body.classList.add('preview');
+    if (q.get('theme')) document.documentElement.dataset.theme = q.get('theme');
+    if (q.has('still')) document.documentElement.classList.add('still');
+
+    const st = q.get('s') || 'confirm';
+    const sampleDir = 'C:\\Users\\skyev\\AppData\\Local\\Programs\\X Craft Launcher';
+
+    setTimeout(function () {
+      if (st === 'checking') {
+        UI.checking({ text: '正在读取注册表。' });
+        return;
+      }
+      if (st === 'none' || st === 'notinstalled') {
+        UI.notinstalled({});
+        return;
+      }
+      if (st === 'removing') {
+        setDir(sampleDir);
+        el.verTag.textContent = 'v1.2.3';
+        UI.removing({ text: '正在清理程序文件' });
+        return;
+      }
+      if (st === 'done') {
+        setDir(sampleDir);
+        el.verTag.textContent = 'v1.2.3';
+        UI.done();
+        return;
+      }
+      if (st === 'error') {
+        setDir(sampleDir);
+        el.verTag.textContent = 'v1.2.3';
+        UI.error({ message: '无法删除 X Craft Launcher.exe，程序可能正在运行' });
+        return;
+      }
+      UI.confirm({ version: '1.2.3', dir: sampleDir, size_text: '363.4 MB' });
+    }, 60);
+  }
+})();
+</script>
+</body>
+</html>

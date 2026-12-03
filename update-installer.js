@@ -77,6 +77,45 @@ function Write-Log([string]$m) {
 
 Write-Log ("updater start; setup=" + $Script:Setup + "; dest=" + $Script:Dest + "; pid=" + $Script:AppPid + "; ver=" + $Script:WantVer)
 
+# ================= 窗口 =================
+$W = 420
+$H = 300
+$form = New-Object System.Windows.Forms.Form
+$form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+$form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
+$form.ClientSize = New-Object System.Drawing.Size($W, $H)
+$form.BackColor = [System.Drawing.Color]::FromArgb(15, 19, 25)
+$form.TopMost = $true
+$form.ShowInTaskbar = $true
+$form.Text = '正在更新'
+$form.DoubleBuffered = $true
+$Script:Form = $form
+
+# 圆角窗（只设一次，重绘时不动它，避免边缘抖动）
+$round = New-Object System.Drawing.Drawing2D.GraphicsPath
+$r = 18
+$round.AddArc(0, 0, $r, $r, 180, 90)
+$round.AddArc($W - $r, 0, $r, $r, 270, 90)
+$round.AddArc($W - $r, $H - $r, $r, $r, 0, 90)
+$round.AddArc(0, $H - $r, $r, $r, 90, 90)
+$round.CloseFigure()
+$form.Region = New-Object System.Drawing.Region($round)
+
+# 标题（静态文本，画一次不再重绘）
+$lblTitle = New-Object System.Windows.Forms.Label
+$lblTitle.Text = '正在更新'
+$lblTitle.ForeColor = [System.Drawing.Color]::FromArgb(148, 158, 170)
+$lblTitle.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 10.5)
+$lblTitle.AutoSize = $false
+$lblTitle.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
+$lblTitle.BackColor = [System.Drawing.Color]::Transparent
+$lblTitle.Size = New-Object System.Drawing.Size($W, 22)
+$lblTitle.Location = New-Object System.Drawing.Point(0, 26)
+$form.Controls.Add($lblTitle)
+$form.Show()
+[System.Windows.Forms.Application]::DoEvents()
+
+
 # ================= 圆环进度控件（C# 自定义控件，双缓冲自绘） =================
 $Script:HasRing = $false
 $ringCode = @'
@@ -172,42 +211,6 @@ try {
   $Script:HasRing = $false
 }
 
-# ================= 窗口 =================
-$W = 420
-$H = 300
-$form = New-Object System.Windows.Forms.Form
-$form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
-$form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
-$form.ClientSize = New-Object System.Drawing.Size($W, $H)
-$form.BackColor = [System.Drawing.Color]::FromArgb(15, 19, 25)
-$form.TopMost = $true
-$form.ShowInTaskbar = $true
-$form.Text = '正在更新'
-$form.DoubleBuffered = $true
-$Script:Form = $form
-
-# 圆角窗（只设一次，重绘时不动它，避免边缘抖动）
-$round = New-Object System.Drawing.Drawing2D.GraphicsPath
-$r = 18
-$round.AddArc(0, 0, $r, $r, 180, 90)
-$round.AddArc($W - $r, 0, $r, $r, 270, 90)
-$round.AddArc($W - $r, $H - $r, $r, $r, 0, 90)
-$round.AddArc(0, $H - $r, $r, $r, 90, 90)
-$round.CloseFigure()
-$form.Region = New-Object System.Drawing.Region($round)
-
-# 标题（静态文本，画一次不再重绘）
-$lblTitle = New-Object System.Windows.Forms.Label
-$lblTitle.Text = '正在更新'
-$lblTitle.ForeColor = [System.Drawing.Color]::FromArgb(148, 158, 170)
-$lblTitle.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 10.5)
-$lblTitle.AutoSize = $false
-$lblTitle.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
-$lblTitle.BackColor = [System.Drawing.Color]::Transparent
-$lblTitle.Size = New-Object System.Drawing.Size($W, 22)
-$lblTitle.Location = New-Object System.Drawing.Point(0, 26)
-$form.Controls.Add($lblTitle)
-
 # 圆环
 $Script:Pct = 0
 $Script:RingRect = New-Object System.Drawing.Rectangle(126, 58, 168, 168)
@@ -289,9 +292,6 @@ $Script:T0 = Get-Date
 $Script:StageAt = Get-Date
 $Script:Proc = $null
 $Script:Done = $false
-
-$form.Show()
-[System.Windows.Forms.Application]::DoEvents()
 
 while (-not $Script:Done) {
   [System.Windows.Forms.Application]::DoEvents()
@@ -403,10 +403,15 @@ function launchUpdater(o) {
       'v1.0',
       'powershell.exe',
     );
+    // 注意：这里**不能**用 detached: true。
+    // 实测（2026-11-29）在部分环境下带 DETACHED_PROCESS 启动的 PowerShell 会
+    // 直接退出，连脚本第一行都不执行 —— 表现就是「点了更新，什么窗口都没出现」。
+    // 不用 detached 也能在父进程退出后继续运行（Windows 父子进程本来就不绑定生命周期），
+    // 所以这里只保留 windowsHide（不弹控制台黑框）和 stdio ignore。
     const child = spawn(
       ps,
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', file],
-      { detached: true, stdio: 'ignore', windowsHide: true },
+      { stdio: 'ignore', windowsHide: true },
     );
     child.unref();
     return { ok: true, script: file };
