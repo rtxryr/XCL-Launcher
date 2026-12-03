@@ -5778,7 +5778,7 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
           <div class="glass upd-card">
             <div class="upd-cur">
               <span class="upd-cur-t">当前版本</span>
-              <b id="updCurVer">v1.2.3</b>
+              <b id="updCurVer">v1.2.4</b>
               <span class="upd-when">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -5827,7 +5827,7 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
             <div class="ab-id">
               <b>X Craft Launcher</b>
               <span class="ab-sub">我的世界启动器</span>
-              <span class="ab-ver" id="aboutVer">v1.2.3</span>
+              <span class="ab-ver" id="aboutVer">v1.2.4</span>
             </div>
           </div>
 
@@ -7444,10 +7444,19 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
   };
 
   /* ---------- 设置分页 ---------- */
-  const ABOUT_VERSION = '1.2.3';   /* 与 desktop-app/package.json 的 version 保持一致 */
+  const ABOUT_VERSION = '1.2.4';   /* 与 desktop-app/package.json 的 version 保持一致 */
 
   /* ---------- 更新日志（从新到旧；发版时在这里补一条） ---------- */
   const CHANGELOG = [    {
+      ver: '1.2.4', date: '2026-12-03',
+      items: [
+        '内置游戏加速从「设置 → 性能设置」搬到左侧「性能」页：点这一栏直接进入游戏优化面板，不再显示「第三方组件」。',
+        '左侧「性能」图标换成闪电加速样式；这一页原来的实时 CPU / 内存曲线已取消，采样也随之停止，不再后台空转。',
+        '加速引擎与调用方式不变：仍是随包内置的 PAVIS 改造版，只在切进本页时按需启动，退出启动器自动停止。',
+        '加速引擎以后台进程运行，不再弹出自己的原生窗口；不使用 PAVIS 原版面板，界面只有启动器里的这一套。'
+      ]
+    },
+    {
       ver: '1.2.3', date: '2026-12-03',
       items: [
         '游戏加速改成内置：不再从 GitHub 下载，装好启动器就有。切到「性能」板块时会自动拉起加速引擎，关掉启动器不会常驻后台。',
@@ -9342,7 +9351,7 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
      —— 侧栏「通知」页 / 全屏通知 / 横幅通知 / 未读红点
      —— 一切网络失败静默降级为「无通知」，控制台不抛未捕获异常
      ========================================================================== */
-  const NT_VERSION = '1.2.3';
+  const NT_VERSION = '1.2.4';
   const NT_SVG_BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.6a6 6 0 1 0-12 0c0 5.2-2 6.6-2 6.6h16s-2-1.4-2-6.6Z"/><path d="M13.7 19a2 2 0 0 1-3.4 0"/></svg>';
   const NT_SVG_INFO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 10.7v5.9M12 7.5v.1"/></svg>';
   const NT_SVG_UP   = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19.2V6.6"/><path d="m7.2 11.4 4.8-4.8 4.8 4.8"/></svg>';
