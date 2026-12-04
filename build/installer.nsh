@@ -230,7 +230,7 @@
     SendMessage $1 ${WM_SETFONT} $XclFontB 0
     SetCtlColors $1 "$XclFg" "$XclCard"
 
-    ${NSD_CreateLabel} 40u 30u 240u 10u "v1.2.3 · 公测"
+    ${NSD_CreateLabel} 40u 30u 240u 10u "v1.2.4 · 公测"
     Pop $1
     SetCtlColors $1 "$XclAcc" "$XclCard"
 
