@@ -22,8 +22,18 @@ XCL 所做的修改（相对上游 GPL-3.0 源码）
    %LOCALAPPDATA%\XCL-GameBoost\settings.json；读写失败静默回退默认值，不抛异常。
 7. 去除系统写入：不再创建/删除 Windows 计划任务（schtasks）做开机自启，
    不再写注册表 Run 键或启动标记；设置页的“开机自启动”开关固定为停用。
-8. 权限清单：requestedExecutionLevel 由 requireAdministrator 改为 asInvoker，
-   以普通用户权限启动即可显示界面（不再弹 UAC）。
+8. 权限清单：requestedExecutionLevel 由 requireAdministrator 改为 asInvoker；
+   性能页以普通用户权限启动，设置页进入时由 XCL 主动用管理员权限拉起。
+9. 原生面板真正内嵌：支持 --xcl-embedded 与 %TEMP%\xcl-pavis-embed.txt，
+   用 SetParent 把 WinForms 主窗体挂到 XCL 窗口，并每 300ms 跟随父窗口位置；
+   父窗口消失时自动退出，不会留下独立窗口或孤儿进程。
+   注：跨进程 SetParent 后 Win32 GetParent 恒返回 0，必须用 GetAncestor(GA_PARENT)
+   读取实时父窗口；WinForms 在显示/缩放时可能把子窗口重新挂回桌面，定时器据此
+   每次校正父子关系，确保面板始终嵌在 XCL 窗口内而不会变成独立窗口。
+10. 去掉顶栏「访问官网」「捐赠」入口。
+11. 设置页移除「鸣谢」「关于」两个标签，常规设置移除「AI 调优建议」卡片。
+12. 程序集描述与内置仓库常量改为 X Craft Launcher / XCL-GameBoost；
+    上游署名、LICENSE 与 NOTICE 均保留。
 
 未改动的部分
 ------------

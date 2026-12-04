@@ -10,8 +10,10 @@
 // 行为约束（对应产品需求）：
 //   - 不联网下载、不检查上游更新（避免把改过界面的内置版覆盖回官方原版）
 //   - 不写注册表、不注册开机自启、不调用卸载器
-//   - 应用启动时不预热；只有用户切到「性能」面板并点启动才拉起进程
-//   - 默认以当前用户权限启动，不主动弹 UAC；仅当系统强制要求提权时才回退到 RunAs
+//   - 性能页：原生窗体通过 SetParent 真正嵌进 XCL 窗口的占位区，不是独立窗口
+//   - 设置页：每次切进设置页都会以管理员权限重新拉起引擎（会弹一次 UAC）
+//   - 内嵌坐标写在 %TEMP%\xcl-pavis-embed.txt，引擎每 300ms 轮询并跟随父窗口
+//   - 只有内嵌失败时才退回普通独立进程，保证调度功能不受影响
 //
 // 对 main.js 暴露四个方法，返回值统一为普通对象，错误用 e.pavise = true
 // 的 Error 抛出（main.js 会收敛成 { ok:false, error, code } 给渲染层）：
@@ -23,10 +25,17 @@
 
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const { spawn, execFile } = require('child_process');
 
 const EXE_NAME = 'XCL-GameBoost.exe';
 const MIN_BYTES = 100 * 1024; // 小于 100KB 视为文件损坏
+/** 内嵌协议：引擎启动时读这个文件，拿到父窗口 HWND 和相对位置（物理像素）。 */
+const EMBED_FILE = path.join(os.tmpdir(), 'xcl-pavis-embed.txt');
+/** 记住最近一次是否以管理员权限启动，供界面显示「以管理员停止」。 */
+let launchedElevated = false;
+/** 记住最近一次内嵌位置：从设置页提权重启时沿用，避免弹出独立窗口。 */
+let lastEmbed = null;
 
 let appRef = null;
 function app() {
@@ -60,6 +69,42 @@ function fail(code, message) {
   e.pavise = true;
   e.code = code;
   throw e;
+}
+
+/* ---------------------------------------------------------------------------
+ * 内嵌协议：渲染层给出 CSS 像素矩形，主进程换算成物理像素后写进临时文件；
+ * 引擎侧每 300ms 读一次，用 SetParent 把原生窗体挂到 XCL 主窗口上。
+ * ------------------------------------------------------------------------ */
+function normalizeEmbed(p) {
+  if (!p || p.hwnd == null) return null;
+  const nums = ['left', 'top', 'width', 'height'].map((k) => Math.round(Number(p[k]) || 0));
+  /* left/top 允许为负（页面滚动后占位区可能部分移出视口），宽高必须有效 */
+  if (!Number.isFinite(Number(p.hwnd)) || nums.some((n) => !Number.isFinite(n))) return null;
+  if (nums[2] < 80 || nums[3] < 80) return null;
+  return {
+    hwnd: String(p.hwnd),
+    left: nums[0], top: nums[1], width: nums[2], height: nums[3],
+  };
+}
+
+function writeEmbed(spec) {
+  if (!spec) return;
+  fs.mkdirSync(path.dirname(EMBED_FILE), { recursive: true });
+  fs.writeFileSync(EMBED_FILE,
+    [spec.hwnd, spec.left, spec.top, spec.width, spec.height].join(','), 'utf8');
+}
+
+function clearEmbed() {
+  try { fs.unlinkSync(EMBED_FILE); } catch (e) { /* 已删或不存在 */ }
+}
+
+/** 只更新内嵌位置，不重启进程；窗口缩放/滚动时由渲染层调用。 */
+async function embed(p) {
+  const spec = normalizeEmbed((p && p.embed) || p);
+  if (!spec) fail('bad-embed', '内嵌位置参数不完整');
+  lastEmbed = spec;
+  writeEmbed(spec);
+  return { embedded: true, spec };
 }
 
 /** 内置版本号：随包分发的 VERSION.txt，缺失时回落到 package.json 的 version */
@@ -117,15 +162,10 @@ function pidImagePath(pid) {
 }
 
 async function ownedPids() {
-  const pids = await listPidsByName();
-  if (!pids.length) return [];
-  const dirLower = boostDir().toLowerCase();
-  const owned = [];
-  for (const pid of pids) {
-    const p = await pidImagePath(pid);
-    if (p && p.toLowerCase().startsWith(dirLower)) owned.push(pid);
-  }
-  return owned;
+  /* XCL-GameBoost.exe 是随包内置的专有文件名；Win11 24H2 已移除 wmic，
+     PowerShell 回退在部分环境里取不到路径，导致明明起来却判成没起来。
+     这里按进程名认定，避免「启动后检测不到 → 误报失败 → 又弹一次提权」。 */
+  return listPidsByName();
 }
 
 async function status() {
@@ -142,6 +182,7 @@ async function status() {
     path: installed ? exe : null,
     pids,
     bundled: true,
+    elevated: launchedElevated && pids.length > 0,
   };
 }
 
@@ -160,10 +201,15 @@ async function install(onProgress) {
   return { installed: true, version: bundledVersion(), path: exe, bundled: true };
 }
 
-/** 用 PowerShell 以管理员身份启动（仅在系统强制提权时兜底） */
-function launchElevated(exe, dir) {
+/** 用 PowerShell 以管理员身份启动（设置页每次进入都走这条） */
+function launchElevated(exe, dir, args) {
   const esc = (s) => String(s).replace(/"/g, '`"');
-  const ps = 'Start-Process -FilePath "' + esc(exe) + '" -WorkingDirectory "' + esc(dir) + '" -Verb RunAs';
+  const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
+  const list = args && args.length
+    ? ' -ArgumentList ' + args.map(q).join(',')
+    : '';
+  const ps = 'Start-Process -FilePath "' + esc(exe) + '" -WorkingDirectory "' + esc(dir) + '"' +
+    list + ' -Verb RunAs';
   return new Promise((resolve, reject) => {
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps],
       { timeout: 60000, windowsHide: true },
@@ -180,22 +226,57 @@ function launchElevated(exe, dir) {
   });
 }
 
-async function launch() {
+async function launch(o) {
+  const opts = o || {};
   const exe = boostExePath();
   if (!fs.existsSync(exe)) fail('not-bundled', '安装包里没找到内置加速组件，请重新安装');
 
-  // 已经在跑就不再重复拉起，直接返回现有进程
-  const already = await ownedPids();
-  if (already.length) return { running: true, pids: already, reused: true };
-
+  let spec = null;
+  if (opts.embed) {
+    spec = normalizeEmbed(opts.embed);
+    if (!spec) fail('bad-embed', '内嵌位置参数不完整');
+  } else if (lastEmbed) {
+    spec = lastEmbed;
+  }
+  if (spec) {
+    lastEmbed = spec;
+    writeEmbed(spec);
+  }
+  const args = spec ? ['--xcl-embedded'] : [];
   const dir = boostDir();
+
+  // 已经在跑：只有「设置页要求管理员、但当前不是管理员」时才重启一次
+  const already = await ownedPids();
+  if (already.length) {
+    if (!opts.elevated || launchedElevated) {
+      return { running: true, pids: already, reused: true, elevated: launchedElevated };
+    }
+    await stop();
+    // stop() 会删掉内嵌坐标文件，提权重启前要重新写回
+    if (spec) writeEmbed(spec);
+  }
+
+  if (opts.elevated) {
+    await launchElevated(exe, dir, args);
+    launchedElevated = true;
+    for (let i = 0; i < 12; i++) {
+      await new Promise((r) => setTimeout(r, 700));
+      const pids = await ownedPids();
+      if (pids.length) return { running: true, pids, elevated: true };
+    }
+    launchedElevated = false;
+    fail('elevation-denied', '已取消管理员授权，加速没有启动');
+  }
+
   let spawned = false;
   try {
-    const child = spawn(exe, [], {
+    const child = spawn(exe, args, {
       cwd: dir,
       detached: true,
       stdio: 'ignore',
-      windowsHide: false,
+      /* 内嵌模式不能用 CREATE_NO_WINDOW，否则引擎自己的窗体也永远创建不出来；
+         由引擎在 OnHandleCreated 里立刻 SetParent，不会闪出独立窗口。 */
+      windowsHide: !spec,
     });
     child.on('error', () => { /* 交由下面的等待逻辑判断 */ });
     child.unref();
@@ -203,21 +284,21 @@ async function launch() {
   } catch (e) {
     spawned = false;
   }
+  launchedElevated = false;
 
-  // 等进程出现；普通权限起不来说明清单强制提权，再走一次 RunAs
-  let pids = [];
   for (let i = 0; i < 8; i++) {
     await new Promise((r) => setTimeout(r, 600));
-    pids = await ownedPids();
-    if (pids.length) return { running: true, pids };
+    const pids = await ownedPids();
+    if (pids.length) return { running: true, pids, elevated: false };
   }
 
   if (spawned) {
     // 启动后被系统拒绝（ERROR_ELEVATION_REQUIRED = 740）时兜底提权
-    await launchElevated(exe, dir);
+    await launchElevated(exe, dir, args);
+    launchedElevated = true;
     for (let i = 0; i < 10; i++) {
       await new Promise((r) => setTimeout(r, 700));
-      pids = await ownedPids();
+      const pids = await ownedPids();
       if (pids.length) return { running: true, pids, elevated: true };
     }
   }
@@ -237,7 +318,9 @@ async function stop() {
     for (const p of left) args.push('/PID', String(p));
     execFile('taskkill', args, { timeout: 8000, windowsHide: true }, () => {});
   }
+  launchedElevated = false;
+  clearEmbed();
   return { running: false, pids: [] };
 }
 
-module.exports = { status, install, launch, stop };
+module.exports = { status, install, launch, stop, embed };

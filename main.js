@@ -1259,7 +1259,7 @@ async function initBackend() {
     // 游戏加速（内置第三方开源调度器 Pavise）：状态 / 下载安装 / 提权启动 / 停止。
     // 二进制不随安装包分发，首次使用时从官方 GitHub Release 下载到 userData/pavise/。
     if (typeof channel === 'string' && channel.indexOf('pavise:') === 0) {
-      return handlePaviseChannel(channel, payload);
+      return handlePaviseChannel(channel, payload, event);
     }
     // 应用信息 / 自动更新：实现在 update-service.js，状态变化经 fmbridge:event:update:status 推送
     if (
@@ -1548,8 +1548,26 @@ function emitPaviseProgress(info) {
   }
 }
 
-async function handlePaviseChannel(channel, payload) {
-  const p = payload || {};
+/** 渲染层只知道页面矩形，父窗口 HWND 由主进程补上，避免暴露原生句柄给页面。 */
+function withEmbedHandle(p, event) {
+  if (!p) return p;
+  /* pavise:embed 传裸矩形，pavise:launch 传 { embed: 矩形 }，两种都兼容 */
+  const target = p.embed || p;
+  if (target.hwnd != null) return p;
+  const win = (event && event.sender && BrowserWindow.fromWebContents(event.sender)) || mainWindow;
+  if (!win || win.isDestroyed()) return p;
+  let hwnd = '';
+  try {
+    const buf = win.getNativeWindowHandle();
+    hwnd = buf.length === 8 ? buf.readBigInt64LE(0).toString() : buf.readUInt32LE(0).toString();
+  } catch (e) { return p; }
+  if (!hwnd) return p;
+  if (p.embed) return Object.assign({}, p, { embed: Object.assign({}, p.embed, { hwnd }) });
+  return Object.assign({}, p, { hwnd });
+}
+
+async function handlePaviseChannel(channel, payload, event) {
+  const p = withEmbedHandle(payload || {}, event);
   try {
     if (channel === 'pavise:status') {
       return { ok: true, data: await pavise.status() };
@@ -1558,7 +1576,10 @@ async function handlePaviseChannel(channel, payload) {
       return { ok: true, data: await pavise.install(emitPaviseProgress) };
     }
     if (channel === 'pavise:launch') {
-      return { ok: true, data: await pavise.launch() };
+      return { ok: true, data: await pavise.launch(p) };
+    }
+    if (channel === 'pavise:embed') {
+      return { ok: true, data: await pavise.embed(p) };
     }
     if (channel === 'pavise:stop') {
       return { ok: true, data: await pavise.stop({ elevated: !!p.elevated }) };
