@@ -25,7 +25,7 @@
   var API_VERSION = '1';
   var CLOUD_BASE = 'https://softhub-rj.app.workbuddy.host/.cloud/database/rest/plugin_market';
   var CLOUD_HOST = 'softhub-rj.app.workbuddy.host';
-  var CLOUD_KEY = 'wbpk_m3H8P0JRrAtpfNkAwuwWsE_Z6d1ztYUzsxNr7f6yE51dzosWEMly5qr';
+  var CLOUD_KEY = 'wbpk_YXeGEb0WLRXhx4OgdRBAjC_cdQ9oOvOnwffomeoC7Da94j7GtAt9PfY';
 
   var STATE_KEY = 'mc.plugins.state';
   var AUTHOR_KEY = 'mc.plugins.author';
