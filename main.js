@@ -20,7 +20,7 @@ if (process.argv.some((a) => String(a).toLowerCase() === '--uninstall-ui')) {
   return; // CommonJS 顶层 return，直接结束本模块
 }
 
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -40,6 +40,8 @@ const betaReport = require('./core/system/beta.js');
 const memopt = require('./core/system/memopt.js');
 // 游戏加速：内置开源调度器 PAVIS（GPL-3.0，改配色后随包分发），独立进程运行
 const pavise = require('./core/system/pavise.js');
+// 性能页数据：整机占用 / 进程规则 / 环境开关（1.2.7 起前端由启动器自己渲染）
+const perfHub = require('./core/system/perf-hub.js');
 
 // 应用名统一成 X Craft Launcher：
 //   影响任务栏名、app.getPath('userData')、错误日志目录（<AppData>\X Craft Launcher）。
@@ -1261,6 +1263,10 @@ async function initBackend() {
     if (typeof channel === 'string' && channel.indexOf('pavise:') === 0) {
       return handlePaviseChannel(channel, payload, event);
     }
+    // 性能页：占用数据 / 一键加速 / 进程规则 / 环境开关
+    if (typeof channel === 'string' && channel.indexOf('phub:') === 0) {
+      return handlePerfHubChannel(channel, payload, event);
+    }
     // 应用信息 / 自动更新：实现在 update-service.js，状态变化经 fmbridge:event:update:status 推送
     if (
       typeof channel === 'string' &&
@@ -1590,6 +1596,65 @@ async function handlePaviseChannel(channel, payload, event) {
       return { ok: false, error: String(e.message || e), code: e.code || 'error' };
     }
     logError('pavise.' + channel, e);
+    return { ok: false, error: String((e && e.message) || e), code: 'internal' };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 性能页（phub:*）
+//
+// 1.2.7 起「性能」页 = 启动器自己渲染的 HTML 页面，PAVIS 只作为后台引擎：
+// 原生面板不再嵌进页面，也不再有任何独立窗口。
+//
+// 为了让旧二进制也能“无窗口”运行，拉起引擎时把它的窗体 SetParent 到主窗口的
+// 窗口外坐标（-32000,-32000、80×80 占位），用户永远看不到它，任务栏也不会有按钮。
+// ---------------------------------------------------------------------------
+const ENGINE_OFFSCREEN = { left: -32000, top: -32000, width: 80, height: 80 };
+
+function displayInfo() {
+  try {
+    const d = screen.getPrimaryDisplay();
+    const w = Math.round(d.size.width * (d.scaleFactor || 1));
+    const h = Math.round(d.size.height * (d.scaleFactor || 1));
+    return { width: w, height: h, scale: d.scaleFactor || 1, hz: d.displayFrequency || 0 };
+  } catch (e) {
+    return null;
+  }
+}
+
+/** 以管理员权限启动引擎，并把它的窗体挪到窗口外（无独立窗口、无任务栏项） */
+function startEngineSilently(event) {
+  const spec = withEmbedHandle({ embed: Object.assign({}, ENGINE_OFFSCREEN) }, event);
+  return pavise.launch({ elevated: true, embed: spec.embed });
+}
+
+async function handlePerfHubChannel(channel, payload, event) {
+  const p = payload || {};
+  try {
+    if (channel === 'phub:stats') {
+      return { ok: true, data: await perfHub.stats({ display: displayInfo() }) };
+    }
+    if (channel === 'phub:boost') {
+      return { ok: true, data: await perfHub.boost({ startEngine: () => startEngineSilently(event) }) };
+    }
+    if (channel === 'phub:engine:start') {
+      return { ok: true, data: await startEngineSilently(event) };
+    }
+    if (channel === 'phub:engine:stop') {
+      return { ok: true, data: await pavise.stop({ elevated: true }) };
+    }
+    if (channel === 'phub:rules:save') {
+      return { ok: true, data: perfHub.saveRules(p.rules) };
+    }
+    if (channel === 'phub:env:save') {
+      return { ok: true, data: perfHub.saveEnv(p.env) };
+    }
+    return { ok: false, error: '未知的性能页通道：' + channel };
+  } catch (e) {
+    if (e && e.pavise) {
+      return { ok: false, error: String(e.message || e), code: e.code || 'error' };
+    }
+    logError('phub.' + channel, e);
     return { ok: false, error: String((e && e.message) || e), code: 'internal' };
   }
 }

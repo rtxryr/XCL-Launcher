@@ -46,7 +46,7 @@
         p.classList.toggle('active', p.id === PAGE_ID);
       });
       var lbl = doc.getElementById('pageLabel');
-      if (lbl) lbl.textContent = 'Game Boost';
+      if (lbl) lbl.textContent = '性能';
       var pages = doc.getElementById('pages');
       if (pages && pages.scrollTo) pages.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) { console.warn('[patch 266] nav', e); }

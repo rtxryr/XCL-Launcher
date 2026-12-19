@@ -16,6 +16,10 @@
   if (window.__xclPatch271) return;
   window.__xclPatch271 = true;
 
+  /* 1.2.7 起「性能」页由 patch/275-perf-hub.js 接管（启动器自己渲染的页面）。
+     275 会先加载并置上这个标记，这里直接退出，避免两套面板同时抢 #page-perf。 */
+  if (window.__xclPerfHubV2) return;
+
   var doc = document;
   var CARD_ID = 'm271Card';
   var CSS_ID = 'patch-271-style';

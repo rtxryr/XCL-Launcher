@@ -10,6 +10,10 @@
   if (window.__xclPatch274) return;
   window.__xclPatch274 = true;
 
+  /* 1.2.7 起加速引擎只从「性能」页拉起（patch/275-perf-hub.js），
+     设置页不再有引擎入口；沿用旧的内嵌坐标会让原生面板浮在页面上，所以直接退出。 */
+  if (window.__xclPerfHubV2) return;
+
   var doc = document;
   var PAGE_ID = 'page-settings';
   var lastVisible = null;
