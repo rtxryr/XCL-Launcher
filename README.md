@@ -39,6 +39,8 @@ X Craft Launcher 是一个面向 Windows 的开源 Minecraft 启动器。它把�
 
 插件按 [PLUGIN-SPEC.md](PLUGIN-SPEC.md) 开发，运行时按编号加载 `ui/patch/` 下的补丁文件。欢迎提交插件规范改进与第三方插件。
 
+面向 Agent 的插件开发流程已沉淀为 [xcl-plugin-author](skills/xcl-plugin-author/SKILL.md) 技能：生成 `plugin.js` 与清单后，可用自带的本地自检脚本检查规范与权限。审核为维护者侧流程，不在仓库技能内。
+
 ## 参与贡献
 
 欢迎提 Issue 和 Pull Request，流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。前端改动请走 `ui/patch/` 补丁机制，避免在 `ui/index.html` 中堆积新功能。

@@ -1,0 +1,12 @@
+{
+  "id": "com.example.hello",
+  "name": "打个招呼",
+  "version": "1.0.0",
+  "author": "你的名字",
+  "summary": "最小可用的插件示例",
+  "description": "按 Ctrl+K 搜索命令标题即可执行。",
+  "category": "工具",
+  "tags": ["示例"],
+  "icon": "cube",
+  "permissions": ["ui.command", "notify"]
+}
