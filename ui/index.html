@@ -5778,7 +5778,7 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
           <div class="glass upd-card">
             <div class="upd-cur">
               <span class="upd-cur-t">当前版本</span>
-              <b id="updCurVer">v1.2.8</b>
+              <b id="updCurVer">v1.2.9</b>
               <span class="upd-when">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -5827,7 +5827,7 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
             <div class="ab-id">
               <b>X Craft Launcher</b>
               <span class="ab-sub">我的世界启动器</span>
-              <span class="ab-ver" id="aboutVer">v1.2.8</span>
+              <span class="ab-ver" id="aboutVer">v1.2.9</span>
             </div>
           </div>
 
@@ -7444,10 +7444,19 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
   };
 
   /* ---------- 设置分页 ---------- */
-  const ABOUT_VERSION = '1.2.8';   /* 与 desktop-app/package.json 的 version 保持一致 */
+  const ABOUT_VERSION = '1.2.9';   /* 与 desktop-app/package.json 的 version 保持一致 */
 
   /* ---------- 更新日志（从新到旧；发版时在这里补一条） ---------- */
-  const CHANGELOG = [    {
+  const CHANGELOG = [
+    {
+      ver: '1.2.9', date: '2026-12-20',
+      items: [
+        '内置游戏加速引擎改用官方完整链接方式重新编译：原生加速代码直接编入引擎本体，不再走纯托管加载；引擎版本仍为 3.3.2.0。',
+        '修复加速引擎在系统托盘残留图标与右键菜单的问题：引擎不再显示通知区图标、不再挂托盘菜单，完全由启动器内嵌承载。',
+        '引擎的程序集信息改为英文描述（X Craft Launcher Game Boost），版本资源与身份校验保持一致。'
+      ]
+    },
+    {
       ver: '1.2.8', date: '2026-12-20',
       items: [
         '修复点「重启并更新」后没有任何窗口、也看不到进度的问题：更新进度窗口不再依赖系统 PowerShell，改由启动器自己的进程绘制，安装包也由它直接启动，不再被部分机器的进程策略拦掉。',
@@ -9385,7 +9394,7 @@ html.wb-on .nt-bns{top:calc(var(--wbar-h) + 14px)}
      —— 侧栏「通知」页 / 全屏通知 / 横幅通知 / 未读红点
      —— 一切网络失败静默降级为「无通知」，控制台不抛未捕获异常
      ========================================================================== */
-  const NT_VERSION = '1.2.8';
+  const NT_VERSION = '1.2.9';
   const NT_SVG_BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.6a6 6 0 1 0-12 0c0 5.2-2 6.6-2 6.6h16s-2-1.4-2-6.6Z"/><path d="M13.7 19a2 2 0 0 1-3.4 0"/></svg>';
   const NT_SVG_INFO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 10.7v5.9M12 7.5v.1"/></svg>';
   const NT_SVG_UP   = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19.2V6.6"/><path d="m7.2 11.4 4.8-4.8 4.8 4.8"/></svg>';

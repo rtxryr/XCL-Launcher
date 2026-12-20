@@ -5,7 +5,7 @@
 X Craft Launcher 是一个面向 Windows 的开源 Minecraft 启动器。它把版本管理、一键开服、多账号联机、资源下载与游戏加速放在同一个界面里，支持深浅主题跟随、自定义图标和插件扩展。
 
 - 官网与安装包：https://softhub-rj.app.workbuddy.host/?sharecode=EVBZ4EXBZK
-- 当前版本：v1.2.8
+- 当前版本：v1.2.9
 - 许可证：MITNC-1.0（MIT + NO CLAUDE，source-available；第三方组件见 [LICENSE-THIRD-PARTY.md](LICENSE-THIRD-PARTY.md)）
 
 ## 主要功能

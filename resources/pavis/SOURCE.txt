@@ -34,6 +34,9 @@ XCL 所做的修改（相对上游 GPL-3.0 源码）
 11. 设置页移除「鸣谢」「关于」两个标签，常规设置移除「AI 调优建议」卡片。
 12. 程序集描述与内置仓库常量改为 X Craft Launcher / XCL-GameBoost；
     上游署名、LICENSE 与 NOTICE 均保留。
+13. 去除系统托盘：不再创建托盘图标与右键菜单（不显示通知区图标、不响应托盘点击），
+    改为完全由启动器内嵌承载；同时程序集版本资源里的描述字段改为纯 ASCII
+    （链接器生成版本资源只接受 ASCII），显示名仍为 X Craft Launcher Game Boost。
 
 未改动的部分
 ------------
@@ -45,7 +48,9 @@ XCL 所做的修改（相对上游 GPL-3.0 源码）
 ------------
 上游完整源码：https://github.com/dulaiduwang003/Pavise-Game
 XCL 修改后的源码：随 X Craft Launcher 项目一同分发（_pavis/Pavise-Game-pavise3x），
-包含上述全部修改，可直接用 build.cmd -b prod <输出> --il-only 重新构建。
+包含上述全部修改，可直接用 build.cmd -b prod <输出> 重新构建（官方完整链接方式，
+需要 MSVC 的 link.exe / lib.exe 与 Windows SDK 的 rc.exe / kernel32.lib；
+纯托管环境可用 --il-only 构建，但正式随包版本为完整链接版）。
 
 GPL-3.0 合规说明
 ----------------
