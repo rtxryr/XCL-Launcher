@@ -1,9 +1,9 @@
 {
   "name": "xcraft-launcher",
-  "version": "1.2.7",
+  "version": "1.2.8",
   "description": "X Craft Launcher（XCL）启动器桌面版（Electron 多文件打包）",
   "author": "X Craft Launcher",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "private": true,
   "main": "main.js",
   "scripts": {

@@ -20,6 +20,18 @@ if (process.argv.some((a) => String(a).toLowerCase() === '--uninstall-ui')) {
   return; // CommonJS 顶层 return，直接结束本模块
 }
 
+// ---------------------------------------------------------------------------
+// 更新器窗口分支（--xcl-updater，1.2.8 起）
+//   由正在退出的旧版本用「自己的 exe + --xcl-updater」拉起：Electron 自己的窗口
+//   画更新进度、直接启动安装包 /S，不再依赖 PowerShell（部分机器上 spawn powershell
+//   会被环境拦掉，脚本一行都不执行，表现就是「点了更新什么窗口都没有」）。
+//   同样必须在单实例锁 / 主窗口创建之前分流，跑完由 update-window.js 自己退出。
+// ---------------------------------------------------------------------------
+if (process.argv.some((a) => String(a).toLowerCase() === '--xcl-updater')) {
+  require('./update-window.js').run(process.argv.slice(1));
+  return; // CommonJS 顶层 return，直接结束本模块
+}
+
 const { app, BrowserWindow, ipcMain, shell, dialog, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');

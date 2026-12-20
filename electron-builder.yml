@@ -19,6 +19,8 @@ files:
   - update-service.js
   # 安装程序式更新器（update-service.js require；漏了同样启动即崩）
   - update-installer.js
+  # 更新器窗口进程（--xcl-updater 分支在 main.js 顶部 require 它；1.2.8 起代替 PowerShell 窗口）
+  - update-window.js
   # 卸载界面（main.js 顶部的 --uninstall-ui 分支 require 它；漏了会让卸载入口直接崩）
   - uninstall-ui.js
   - ui-uninstall/**

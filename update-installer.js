@@ -386,35 +386,36 @@ Write-Log 'updater end'
 
 /**
  * 启动更新器（后台，不阻塞）。
- * @returns {{ ok:boolean, script?:string, error?:string }}
+ *
+ * 1.2.8 起不再用 PowerShell + WinForms 画进度窗口，改成拉起「更新器模式」的
+ * 启动器自身进程（--xcl-updater，见 update-window.js）：
+ *   2026-12-13 实测在部分机器上 Node/Electron 直接 spawn 出来的 powershell.exe
+ *   会被环境拦掉，脚本连第一行都不执行（同一脚本用 ShellExecute 能跑），
+ *   表现就是「点了更新，窗口一个字都不出现」。换成 Electron 自己的窗口后
+ *   不再经过 PowerShell，也就不受那条策略影响。
+ *
+ * @returns {{ ok:boolean, mode?:string, error?:string }}
  */
 function launchUpdater(o) {
   try {
-    const dir = path.join(os.tmpdir(), 'xcl-updater');
-    fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, 'update-' + Date.now() + '.ps1');
-    // PowerShell 5.1 读无 BOM 的 UTF-8 会把中文读成乱码，必须带 BOM
-    fs.writeFileSync(file, '\ufeff' + buildUpdaterScript(o), 'utf8');
-
-    const ps = path.join(
-      process.env.SystemRoot || 'C:\\Windows',
-      'System32',
-      'WindowsPowerShell',
-      'v1.0',
-      'powershell.exe',
+    const args = [];
+    // 开发态 process.execPath 是 electron.exe，需要把应用目录当第一个参数传进去
+    if (process.defaultApp && process.argv[1]) args.push(path.resolve(process.argv[1]));
+    args.push(
+      '--xcl-updater',
+      '--upd-setup=' + String(o.setup || ''),
+      '--upd-dest=' + String(o.dest || ''),
+      '--upd-exe=' + String(o.exeName || 'X Craft Launcher.exe'),
+      '--upd-pid=' + String(Number(o.appPid) || 0),
+      '--upd-ver=' + String(o.version || ''),
     );
-    // 注意：这里**不能**用 detached: true。
-    // 实测（2026-11-29）在部分环境下带 DETACHED_PROCESS 启动的 PowerShell 会
-    // 直接退出，连脚本第一行都不执行 —— 表现就是「点了更新，什么窗口都没出现」。
-    // 不用 detached 也能在父进程退出后继续运行（Windows 父子进程本来就不绑定生命周期），
-    // 所以这里只保留 windowsHide（不弹控制台黑框）和 stdio ignore。
-    const child = spawn(
-      ps,
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', file],
-      { stdio: 'ignore', windowsHide: true },
-    );
+    const child = spawn(process.execPath, args, {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false,
+    });
     child.unref();
-    return { ok: true, script: file };
+    return { ok: true, mode: 'window' };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
   }

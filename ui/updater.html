@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>正在更新</title>
+<style>
+:root{
+  --bg:#0c1116; --txt:#e9f1f7; --sub:#8a9aab; --accent:#6fe08a; --track:rgba(255,255,255,.08);
+  --bad:#e0685f;
+}
+@media (prefers-color-scheme: light){
+  :root{
+    --bg:#eef2f6; --txt:#152230; --sub:#5c6c7c; --accent:#2f9e5a; --track:rgba(16,30,46,.1);
+    --bad:#c6514a;
+  }
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg)}
+body{
+  font-family:"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  color:var(--txt);overflow:hidden;user-select:none;-webkit-app-region:drag;
+}
+.shell{height:100%;display:flex;flex-direction:column;padding:22px 26px 20px}
+.top{display:flex;align-items:center;gap:10px;font-size:12px;letter-spacing:.07em;color:var(--sub);text-transform:uppercase}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px rgba(111,224,138,.18)}
+.body{flex:1;display:flex;align-items:center;gap:24px}
+.ring{position:relative;width:118px;height:118px;flex:none}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .track{fill:none;stroke:var(--track);stroke-width:9}
+.ring .arc{
+  fill:none;stroke:var(--accent);stroke-width:9;stroke-linecap:round;
+  transition:stroke-dashoffset .35s ease,stroke .25s ease;
+}
+.pct{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:25px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums;
+}
+.meta{min-width:0}
+.title{font-size:19px;font-weight:650;letter-spacing:-.01em;margin:0 0 6px}
+.msg{font-size:13px;color:var(--sub);margin:0;line-height:1.55}
+.foot{font-size:11.5px;color:var(--sub);opacity:.85}
+.failed .arc{stroke:var(--bad)}
+.failed .dot{background:var(--bad);box-shadow:0 0 0 4px rgba(224,104,95,.18)}
+</style>
+</head>
+<body>
+<div class="shell" id="shell">
+  <div class="top"><span class="dot"></span><span>X Craft Launcher</span></div>
+  <div class="body">
+    <div class="ring">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="track" cx="60" cy="60" r="51"></circle>
+        <circle class="arc" id="arc" cx="60" cy="60" r="51"></circle>
+      </svg>
+      <div class="pct" id="pct">0%</div>
+    </div>
+    <div class="meta">
+      <p class="title" id="title">正在更新</p>
+      <p class="msg" id="msg">正在准备…</p>
+    </div>
+  </div>
+  <div class="foot" id="foot">更新期间请不要关闭这个窗口</div>
+</div>
+<script>
+(function () {
+  var arc = document.getElementById('arc');
+  var pctEl = document.getElementById('pct');
+  var msgEl = document.getElementById('msg');
+  var titleEl = document.getElementById('title');
+  var footEl = document.getElementById('foot');
+  var shell = document.getElementById('shell');
+  var C = 2 * Math.PI * 51;
+  arc.style.strokeDasharray = C.toFixed(2) + ' ' + C.toFixed(2);
+  arc.style.strokeDashoffset = C.toFixed(2);
+  var lastPct = -1;
+
+  window.__upd = function (pct, msg, state) {
+    pct = Math.max(0, Math.min(100, Number(pct) || 0));
+    var r = Math.round(pct);
+    if (r !== lastPct) {
+      lastPct = r;
+      pctEl.textContent = r + '%';
+      arc.style.strokeDashoffset = (C * (1 - pct / 100)).toFixed(2);
+    }
+    if (msg) msgEl.textContent = String(msg);
+    if (state === 'fail') {
+      shell.classList.add('failed');
+      titleEl.textContent = '更新没有完成';
+      footEl.textContent = '正在打开启动器，可稍后在应用内重试';
+    }
+  };
+  window.__ver = function (v) {
+    if (v) titleEl.textContent = '正在更新至 v' + v;
+  };
+})();
+</script>
+</body>
+</html>
